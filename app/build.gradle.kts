@@ -26,7 +26,8 @@ android {
 }
 kotlin { jvmToolchain(17) }
 dependencies {
-    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    // BoM 35.x includes Auth 25.x with Kotlin 2.4 metadata; keep Kotlin 2.2/KMP compatible.
+    implementation(platform("com.google.firebase:firebase-bom:34.19.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
