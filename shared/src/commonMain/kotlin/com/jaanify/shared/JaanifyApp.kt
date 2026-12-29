@@ -42,6 +42,9 @@ import com.jaanify.shared.resources.google_mark
 import com.jaanify.shared.resources.phone_mark
 import com.jaanify.shared.resources.email_mark
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.draw.alpha
 import org.jetbrains.compose.resources.painterResource
 
 private val Pink = Color(0xFFE30076)
@@ -52,17 +55,23 @@ private val Blush = Color(0xFFFFF7FB)
 private val CardShape = RoundedCornerShape(28.dp)
 private val FieldShape = RoundedCornerShape(12.dp)
 
-// Phase-one launch and sign-in shell. Live session routing is added with Firebase.
 @Composable
-fun JaanifyApp() {
+fun JaanifyApp(authGateway: AuthGateway? = null) {
     var opening by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    val accountSession = authGateway?.session?.collectAsState()?.value ?: AuthSession(ready = true)
     LaunchedEffect(Unit) {
         delay(700)
         opening = false
     }
     MaterialTheme(colorScheme = lightColorScheme(primary = Pink, background = Blush, surface = Color.White, onSurface = Ink)) {
         AmbientCanvas {
-            if (opening) SplashScreen() else AuthScreen()
+            val account = accountSession.account
+            when {
+                opening || !accountSession.ready -> SplashScreen()
+                account != null && !busy && authGateway != null -> AccountScreen(authGateway, account)
+                else -> AuthScreen(authGateway, busy) { busy = it }
+            }
         }
     }
 }
@@ -109,7 +118,7 @@ private fun SplashScreen() {
 }
 
 @Composable
-private fun AuthScreen() {
+private fun AuthScreen(gateway: AuthGateway?, busy: Boolean, onBusyChange: (Boolean) -> Unit) {
     var phoneMethod by remember { mutableStateOf(true) }
     var country by remember { mutableStateOf(DialCountries.first()) }
     var number by remember { mutableStateOf("") }
@@ -121,17 +130,46 @@ private fun AuthScreen() {
     var message by remember { mutableStateOf<String?>(null) }
     var support by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
-    val unavailable = "Sign-in is not connected yet. Please use the existing Jaanify app until the new connection is ready."
+    var notice by remember { mutableStateOf<String?>(null) }
+    var otpNumber by remember { mutableStateOf<String?>(null) }
+    var code by remember { mutableStateOf("") }
+    var resendSeconds by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(resendSeconds) {
+        if (resendSeconds > 0) { delay(1000); resendSeconds-- }
+    }
+    fun runAuth(action: suspend (AuthGateway) -> Unit) {
+        if (busy) return
+        if (gateway == null) { message = "Firebase is not configured for this build."; return }
+        message = null
+        notice = null
+        onBusyChange(true)
+        scope.launch {
+            try { action(gateway) }
+            catch (e: CancellationException) { throw e }
+            catch (e: AuthFailure) { message = e.message }
+            catch (_: Exception) { message = "Could not complete the request. Please try again." }
+            finally { onBusyChange(false) }
+        }
+    }
     fun changeMethod(phone: Boolean) {
+        if (busy) return
+        gateway?.cancelPhone()
         phoneMethod = phone
+        otpNumber = null
+        code = ""
+        resendSeconds = 0
         password = ""
         message = null
+        notice = null
         emailMode = EmailMode.Login
     }
     fun changeMode(mode: EmailMode) {
+        if (busy) return
         emailMode = mode
         password = ""
         message = null
+        notice = null
     }
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 32.dp),
         contentAlignment = Alignment.Center) {
@@ -149,7 +187,28 @@ private fun AuthScreen() {
                 color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
 
-            if (phoneMethod) {
+            if (phoneMethod && otpNumber != null) {
+                Text("Enter the code sent to ${otpNumber}", color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(14.dp))
+                FieldLabel("Verification Code")
+                EntryField(code, { if (!busy) { code = it.filter(Char::isDigit).take(6); message = null } }, "6-digit code", KeyboardType.Number)
+                Spacer(Modifier.height(16.dp))
+                message?.let { StatusMessage(it); Spacer(Modifier.height(10.dp)) }
+                PinkButton(if (busy) "Verifying…" else "Verify Code", !busy) {
+                    if (code.length != 6) message = "Enter the 6-digit verification code."
+                    else runAuth { it.verifyPhoneCode(code) }
+                }
+                Spacer(Modifier.height(8.dp))
+                TextButton(enabled = !busy && resendSeconds == 0, onClick = {
+                    val phone = otpNumber
+                    if (phone != null) runAuth {
+                        if (it.sendPhoneCode(phone, resend = true) == PhoneStart.CodeSent) {
+                            code = ""; resendSeconds = 60
+                        }
+                    }
+                }) { Text(if (resendSeconds > 0) "Resend code in ${resendSeconds}s" else "Resend Code") }
+                TextButton(enabled = !busy, onClick = { changeMethod(true) }) { Text("Change phone number") }
+            } else if (phoneMethod) {
                 FieldLabel("Phone Number")
                 PhoneField(country, { country = it; message = null }, number, { number = it; message = null })
                 Spacer(Modifier.height(16.dp))
@@ -157,16 +216,24 @@ private fun AuthScreen() {
                 MethodTabs(true, ::changeMethod)
                 Spacer(Modifier.height(16.dp))
                 message?.let { StatusMessage(it); Spacer(Modifier.height(10.dp)) }
-                PinkButton("Send Verification Code") {
-                    message = if (normalizePhone(country, number) == null) "Enter a valid phone number." else unavailable
+                PinkButton(if (busy) "Sending…" else "Send Verification Code", !busy) {
+                    val phone = normalizePhone(country, number)
+                    if (phone == null) message = "Enter a valid phone number."
+                    else runAuth {
+                        if (it.sendPhoneCode(phone) == PhoneStart.CodeSent) {
+                            otpNumber = phone
+                            code = ""
+                            resendSeconds = 60
+                        }
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 DividerLabel("OR")
                 Spacer(Modifier.height(16.dp))
-                GoogleButton { message = unavailable }
+                GoogleButton(!busy) { runAuth { it.signInWithGoogle() } }
             } else {
                 if (emailMode != EmailMode.Reset) {
-                    GoogleButton { message = unavailable }
+                    GoogleButton(!busy) { runAuth { it.signInWithGoogle() } }
                     Spacer(Modifier.height(14.dp))
                     DividerLabel("or use email & password")
                     Spacer(Modifier.height(14.dp))
@@ -197,8 +264,24 @@ private fun AuthScreen() {
                 MethodTabs(false, ::changeMethod)
                 Spacer(Modifier.height(16.dp))
                 message?.let { StatusMessage(it); Spacer(Modifier.height(10.dp)) }
-                PinkButton(when (emailMode) { EmailMode.Login -> "Sign In"; EmailMode.Signup -> "Create Account"; EmailMode.Reset -> "Send Reset Link" }) {
-                    message = validateEmailForm(emailMode, name, email, password) ?: unavailable
+                notice?.let { Text(it, color = Color(0xFF166534), fontSize = 12.sp); Spacer(Modifier.height(10.dp)) }
+                PinkButton(if (busy) "Please wait…" else when (emailMode) { EmailMode.Login -> "Sign In"; EmailMode.Signup -> "Create Account"; EmailMode.Reset -> "Send Reset Link" }, !busy) {
+                    val mode = emailMode
+                    val enteredEmail = email.trim()
+                    val enteredName = name.trim()
+                    val enteredPassword = password
+                    val error = validateEmailForm(mode, enteredName, enteredEmail, enteredPassword)
+                    if (error != null) message = error
+                    else runAuth {
+                        when (mode) {
+                            EmailMode.Login -> it.signIn(enteredEmail, enteredPassword)
+                            EmailMode.Signup -> it.signUp(enteredName, enteredEmail, enteredPassword)
+                            EmailMode.Reset -> {
+                                it.resetPassword(enteredEmail)
+                                notice = "If that email has an account, a reset link will be sent."
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -230,6 +313,53 @@ private fun AuthScreen() {
         }) { Text("Open Jaanify") } },
         dismissButton = { TextButton(onClick = { support = false }) { Text("Close") } }
     )
+}
+
+@Composable
+private fun AccountScreen(gateway: AuthGateway, account: AccountIdentity) {
+    val scope = rememberCoroutineScope()
+    var name by remember(account.uid) { mutableStateOf(account.name.orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(
+        Modifier.padding(16.dp).widthIn(max = 390.dp).fillMaxWidth()
+            .shadow(12.dp, CardShape).background(Color.White, CardShape).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        BrandLogo(60, 16)
+        Text(if (account.name.isNullOrBlank()) "Complete your profile" else "Welcome, ${account.name}", color = Ink,
+            fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(account.email ?: account.phoneNumber.orEmpty(), color = Muted, fontSize = 14.sp)
+        if (account.name.isNullOrBlank()) {
+            FieldLabel("Full Name")
+            EntryField(name, { if (!busy) name = it.take(100) }, "Enter your full name", KeyboardType.Text)
+            PinkButton(if (busy) "Saving…" else "Save Profile", !busy) {
+                if (name.trim().length < 2) error = "Enter your full name."
+                else {
+                    busy = true; error = null
+                    scope.launch {
+                        try { gateway.updateName(name.trim()) }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { error = e.message ?: "Could not save your profile." }
+                        finally { busy = false }
+                    }
+                }
+            }
+        } else {
+            Text("You are signed in.", color = Muted, fontSize = 14.sp)
+        }
+        error?.let { StatusMessage(it) }
+        TextButton(enabled = !busy, onClick = {
+            busy = true
+            scope.launch {
+                try { gateway.signOut() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { error = e.message ?: "Could not sign out." }
+                finally { busy = false }
+            }
+        }) { Text("Sign Out") }
+    }
 }
 
 @Composable
@@ -296,19 +426,19 @@ private fun MethodTabs(phone: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun PinkButton(label: String, click: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).shadow(6.dp, FieldShape, ambientColor = Pink, spotColor = Pink)
+private fun PinkButton(label: String, enabled: Boolean = true, click: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).alpha(if (enabled) 1f else .6f).shadow(6.dp, FieldShape, ambientColor = Pink, spotColor = Pink)
         .clip(FieldShape).background(Brush.horizontalGradient(listOf(Color(0xFFF60880), Color(0xFFD9006E))))
-        .clickable(role = Role.Button, onClick = click).padding(horizontal = 12.dp, vertical = 12.dp),
+        .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center) {
         Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun GoogleButton(click: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).border(1.dp, Border, FieldShape).clip(FieldShape)
-        .clickable(role = Role.Button, onClick = click).padding(10.dp),
+private fun GoogleButton(enabled: Boolean = true, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).alpha(if (enabled) 1f else .6f).border(1.dp, Border, FieldShape).clip(FieldShape)
+        .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(10.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(Res.drawable.google_mark), null, Modifier.size(16.dp))
         Spacer(Modifier.width(10.dp))

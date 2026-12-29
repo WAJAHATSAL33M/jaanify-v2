@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+// Firebase configuration is local and excluded from this public repository.
+val firebaseConfigPresent = file("google-services.json").isFile
+if (firebaseConfigPresent) apply(plugin = "com.google.gms.google-services")
+
 android {
     namespace = "com.jaanify.app"
     compileSdk = 36
@@ -22,9 +26,20 @@ android {
 }
 kotlin { jvmToolchain(17) }
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
+}
+
+// A release must never ship without an explicitly selected Firebase project.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst { check(firebaseConfigPresent) { "Place google-services.json in app/ before building a release." } }
 }
