@@ -13,3 +13,24 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Multiplatform build and Apple local settings
+.kotlin/
+**/build/
+DerivedData/
+**/xcuserdata/
+*.xcuserstate
+
+# Local secrets and signing materials
+.env
+.env.*
+!.env.example
+**/google-services.json
+**/GoogleService-Info.plist
+**/service-account*.json
+**/keystore.properties
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
