@@ -32,6 +32,14 @@ val releaseVersionName = providers.gradleProperty("jaanifyVersionName").orElse("
 val expectedUploadSha1 = providers.gradleProperty("jaanifyExpectedUploadSha1").orNull
 val productionFirebaseProject = "jaanify-prod"
 
+// A debug APK is sideloaded to one device, so do not ship every CPU's copy
+// of the Agora native libraries by default. Production bundles retain all ABIs.
+val debugAbi = providers.gradleProperty("jaanifyDebugAbi").orElse("arm64-v8a").get()
+val supportedDebugAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64", "all")
+require(debugAbi in supportedDebugAbis) {
+    "Unsupported jaanifyDebugAbi: $debugAbi. Choose one of: ${supportedDebugAbis.sorted().joinToString()}."
+}
+
 android {
     namespace = "com.jaanify.app"
     compileSdk = 36
@@ -75,6 +83,7 @@ android {
             if (hasUploadSigning) signingConfig = signingConfigs.getByName("release")
         }
         getByName("debug") {
+            if (debugAbi != "all") ndk { abiFilters.add(debugAbi) }
             buildConfigField("boolean", "FORCE_RECAPTCHA_FOR_TESTING", forceRecaptchaForDebug.get().toString())
             buildConfigField("boolean", "DEBUG_APP_CHECK", debugAppCheck.get().toString())
             buildConfigField("boolean", "NATIVE_CALLS_ENABLED", debugNativeCalls.get().toString())

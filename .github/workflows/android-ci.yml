@@ -24,6 +24,8 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Compile and run tests
         run: bash ./gradlew :app:assembleDebug :shared:testDebugUnitTest :app:testDebugUnitTest --stacktrace
+      - name: Report APK size and verify ARM64 packaging
+        run: python3 scripts/report-apk-size.py app/build/outputs/apk/debug/app-debug.apk --expected-abi arm64-v8a
       - uses: actions/upload-artifact@v4
         with:
           name: jaanify-debug-apk
