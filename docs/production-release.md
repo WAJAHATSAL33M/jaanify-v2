@@ -17,6 +17,20 @@
 4. Monitor App Check metrics before enforcing existing Firebase products. Enabling enforcement globally could block the existing React/Capacitor app and older clients. Do not do so until every supported client is verified. Native Agora callables already require App Check on the server.
 5. Confirm actual deployed rules, indexes, data availability and notification functions with two tester accounts. Never replace production rules or the existing functions wholesale. Review role/ownership constraints and sensitive-data visibility.
 
+## Official website App Links
+
+- Domain: `jaanify.com`; Android verified route: `https://jaanify.com/app` (also trailing slash). It opens the native app, using the existing sign-in/session flow. No web content is embedded and no authentication is bypassed.
+- Publish the Digital Asset Links JSON at `https://jaanify.com/.well-known/assetlinks.json`, directly returning HTTP 200 with Content-Type application/json, without redirect or authentication. The website repository's static file and dynamic endpoint defaults contain the previously configured and newly provided Play app-signing SHA-256 fingerprints. If the web host uses an `ANDROID_SHA256_FINGERPRINTS` override, update that deployment setting to include the current signing fingerprint; the override takes precedence.
+- Current Play Console App Links SHA-256: `84:AD:E9:49:F7:93:A1:BE:B6:3B:65:A4:12:14:B5:B2:7F:74:A5:32:56:D0:A3:77:1A:36:5C:92:32:E2:A7:90`. Do not use the separate upload certificate for Play-distributed App Links.
+- Keep site root, privacy, terms and account-deletion pages web-accessible (including when the app isn't installed). Configure website fallback for /app with a store/download link if needed; do not redirect to an old app.
+- Verify using a Play Internal Testing installation, not a locally signed APK:
+  ```powershell
+  adb shell pm verify-app-links --re-verify com.jaanify.app
+  adb shell pm get-app-links com.jaanify.app
+  adb shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "https://jaanify.com/app"
+  ```
+  If using a different website deployment than the legacy Jaanify repository, publish its assetlinks.json on that actual host before testing. See https://developer.android.com/training/app-links/verify-applinks.
+
 ## Build from Windows
 From the repository root (after inspecting your local changes and pulling master):
 ```powershell
