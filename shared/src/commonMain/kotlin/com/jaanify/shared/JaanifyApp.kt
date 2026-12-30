@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jaanify.shared.auth.*
+import com.jaanify.shared.social.SocialGateway
 import com.jaanify.shared.resources.Res
 import com.jaanify.shared.resources.jaanify_logo
 import com.jaanify.shared.resources.google_mark
@@ -55,7 +56,7 @@ private val CardShape = RoundedCornerShape(28.dp)
 private val FieldShape = RoundedCornerShape(12.dp)
 
 @Composable
-fun JaanifyApp(authGateway: AuthGateway? = null) {
+fun JaanifyApp(authGateway: AuthGateway? = null, socialGateway: SocialGateway? = null) {
     var opening by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf<HelpPage?>(null) }
@@ -70,6 +71,8 @@ fun JaanifyApp(authGateway: AuthGateway? = null) {
             when {
                 opening || !accountSession.ready -> SplashScreen()
                 page != null -> NativeHelpScreen(page!!, authGateway, account, onNavigate = { page = it }, onBack = { page = null })
+                account != null && !busy && authGateway != null && socialGateway != null && !account.name.isNullOrBlank() ->
+                    NativeDashboard(account, authGateway, socialGateway) { page = it }
                 account != null && !busy && authGateway != null -> AccountScreen(authGateway, account) { page = it }
                 else -> AuthScreen(authGateway, busy, { busy = it }) { page = it }
             }
@@ -450,7 +453,7 @@ private fun StatusMessage(message: String) {
 }
 
 @Composable
-private fun HelpLinks(enabled: Boolean, onOpenPage: (HelpPage) -> Unit) {
+internal fun HelpLinks(enabled: Boolean, onOpenPage: (HelpPage) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         listOf(
             listOf("Terms" to HelpPage.Terms, "Privacy Policy" to HelpPage.Privacy, "Payment Policy" to HelpPage.Payment),

@@ -39,7 +39,8 @@ import kotlinx.coroutines.withTimeout
 
 class AndroidFirebaseAuthGateway(
     private val activity: ComponentActivity,
-    private val auth: FirebaseAuth
+    private val auth: FirebaseAuth,
+    private val push: NativePushController
 ) : AuthGateway {
     private val _session = MutableStateFlow(AuthSession())
     override val session: StateFlow<AuthSession> = _session.asStateFlow()
@@ -217,6 +218,9 @@ class AndroidFirebaseAuthGateway(
 
     override suspend fun signOut() {
         cancelPhone()
+        // Remove this device's token while the request is still authenticated.
+        // If both remote cleanup and token invalidation fail, ask the user to retry before switching accounts.
+        if (push.hasRegistrationOrPending()) push.disable()
         auth.signOut()
         publish(null)
         try { credentials.clearCredentialState(ClearCredentialStateRequest()) }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -37,6 +38,7 @@ internal enum class HelpPage(val title: String) {
 private const val SupportEmail = "info@jaanify.com"
 private val Categories = listOf("Account", "Pairing", "Privacy", "Bug", "Feedback")
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun NativeHelpScreen(
     page: HelpPage,
