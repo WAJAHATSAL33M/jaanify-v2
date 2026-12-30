@@ -1,6 +1,7 @@
 package com.jaanify.app
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,7 +17,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         authGateway = if (FirebaseApp.getApps(this).isNotEmpty()) {
-            AndroidFirebaseAuthGateway(this, FirebaseAuth.getInstance())
+            val auth = FirebaseAuth.getInstance()
+            if (BuildConfig.DEBUG) {
+                val forceRecaptcha = BuildConfig.FORCE_RECAPTCHA_FOR_TESTING
+                if (forceRecaptcha) {
+                    // Exercise Firebase's verified web flow; never disable app verification.
+                    auth.firebaseAuthSettings.forceRecaptchaFlowForTesting(true)
+                }
+                Log.i("JaanifyAuth", "Firebase project=${FirebaseApp.getInstance().options.projectId}; forceRecaptcha=$forceRecaptcha")
+            }
+            AndroidFirebaseAuthGateway(this, auth)
         } else null
         setContent { JaanifyApp(authGateway = authGateway) }
     }

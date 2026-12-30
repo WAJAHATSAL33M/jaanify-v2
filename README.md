@@ -47,6 +47,16 @@ keytool -genkeypair -v -keystore "$env:USERPROFILE\.android\jaanify-v2-debug.jks
 
 The Android module automatically uses this file for **debug** builds when present; otherwise it uses the standard Android debug keystore. Verify the Store path and both SHA fingerprints in the debug signing report. Register those fingerprints in the Firebase project selected by your local `app/google-services.json`, then download its updated config and rebuild. Do not generate or replace the production release/upload key. An already installed app signed by a different key cannot be updated by this debug APK; use a dedicated test device or remove the old test installation only after confirming that its local data is disposable.
 
+### Debug-only phone verification troubleshooting
+
+If a sideloaded or streamed test device fails with `Invalid app info in play_integrity_token`, confirm the app's actual signing fingerprints, Firebase project, SMS regions and billing. To explicitly test Firebase's web reCAPTCHA verification instead of Play Integrity:
+
+```powershell
+.\gradlew.bat :app:installDebug -PjaanifyForceRecaptcha=true
+```
+
+This flag is opt-in and only applies to debug builds. It does not disable app verification, does not fake SMS, and does not change production behavior. For a normal debug build, omit the property (or set it to false). The `JaanifyAuth` Logcat tag reports the active project and verification mode in debug builds only; no credentials or tokens are logged. Ensure the debug SHA-1 is registered and the reCAPTCHA auth domain is compatible with the API key's restrictions. Use fictional phone numbers configured in Firebase before sending real test SMS.
+
 ### iOS (macOS required)
 
 Use a Mac with Xcode 26.0 and JDK 17. Install XcodeGen from its official distribution (for example, `brew install xcodegen`), then from the repository root:

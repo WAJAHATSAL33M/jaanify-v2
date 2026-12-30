@@ -6,6 +6,8 @@ plugins {
 // Firebase configuration is local and excluded from this public repository.
 val firebaseConfigPresent = file("google-services.json").isFile
 if (firebaseConfigPresent) apply(plugin = "com.google.gms.google-services")
+val forceRecaptchaForDebug = providers.gradleProperty("jaanifyForceRecaptcha")
+    .map { it.equals("true", ignoreCase = true) }.orElse(false)
 
 android {
     namespace = "com.jaanify.app"
@@ -17,6 +19,7 @@ android {
         versionCode = 1
         versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "FORCE_RECAPTCHA_FOR_TESTING", "false")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -33,7 +36,15 @@ android {
             keyPassword = "android"
         }
     }
-    buildFeatures { compose = true }
+    buildTypes {
+        getByName("debug") {
+            buildConfigField("boolean", "FORCE_RECAPTCHA_FOR_TESTING", forceRecaptchaForDebug.get().toString())
+        }
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 kotlin { jvmToolchain(17) }
 dependencies {
