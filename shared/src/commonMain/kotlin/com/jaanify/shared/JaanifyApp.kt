@@ -47,13 +47,13 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.draw.alpha
 import org.jetbrains.compose.resources.painterResource
 
-private val Pink = Color(0xFFE30076)
-private val Ink = Color(0xFF101828)
-private val Muted = Color(0xFF6A7282)
-private val Border = Color(0xFFE5E7EB)
-private val Blush = Color(0xFFFFF7FB)
-private val CardShape = RoundedCornerShape(28.dp)
-private val FieldShape = RoundedCornerShape(12.dp)
+private val Pink = JaanifyDesign.primary
+private val Ink = JaanifyDesign.ink
+private val Muted = JaanifyDesign.muted
+private val Border = JaanifyDesign.stroke
+private val Blush = JaanifyDesign.canvas
+private val CardShape = RoundedCornerShape(JaanifyDesign.sheetRadius)
+private val FieldShape = RoundedCornerShape(JaanifyDesign.fieldRadius)
 
 @Composable
 fun JaanifyApp(authGateway: AuthGateway? = null, socialGateway: SocialGateway? = null, onStartCall: ((String, String, Boolean) -> Unit)? = null) {
@@ -65,7 +65,7 @@ fun JaanifyApp(authGateway: AuthGateway? = null, socialGateway: SocialGateway? =
         delay(700)
         opening = false
     }
-    MaterialTheme(colorScheme = lightColorScheme(primary = Pink, background = Blush, surface = Color.White, onSurface = Ink)) {
+    MaterialTheme(colorScheme = JaanifyDesign.colors, typography = JaanifyDesign.typography, shapes = JaanifyDesign.shapes) {
         AmbientCanvas {
             val account = accountSession.account
             when {
@@ -87,9 +87,9 @@ private fun AmbientCanvas(content: @Composable BoxScope.() -> Unit) {
         val h = constraints.maxHeight.toFloat()
         Box(
             Modifier.fillMaxSize()
-                .background(Brush.radialGradient(listOf(Color(0xFFFFBEE0).copy(alpha = .52f), Color.Transparent),
+                .background(Brush.radialGradient(listOf(JaanifyDesign.soft.copy(alpha = .85f), Color.Transparent),
                     center = Offset(w * .15f, h * .10f), radius = maxOf(w, h) * .58f))
-                .background(Brush.radialGradient(listOf(Color(0xFFFFC4E4).copy(alpha = .50f), Color.Transparent),
+                .background(Brush.radialGradient(listOf(JaanifyDesign.soft.copy(alpha = .65f), Color.Transparent),
                     center = Offset(w * .85f, h * .92f), radius = maxOf(w, h) * .60f))
                 .safeDrawingPadding().imePadding(),
             contentAlignment = Alignment.Center, content = content
@@ -266,7 +266,7 @@ private fun AuthScreen(gateway: AuthGateway?, busy: Boolean, onBusyChange: (Bool
                 MethodTabs(false, ::changeMethod)
                 Spacer(Modifier.height(16.dp))
                 message?.let { StatusMessage(it); Spacer(Modifier.height(10.dp)) }
-                notice?.let { Text(it, color = Color(0xFF166534), fontSize = 12.sp); Spacer(Modifier.height(10.dp)) }
+                notice?.let { Text(it, color = JaanifyDesign.success, fontSize = 12.sp); Spacer(Modifier.height(10.dp)) }
                 PinkButton(if (busy) "Please wait…" else when (emailMode) { EmailMode.Login -> "Sign In"; EmailMode.Signup -> "Create Account"; EmailMode.Reset -> "Send Reset Link" }, !busy) {
                     val mode = emailMode
                     val enteredEmail = email.trim()
@@ -294,7 +294,7 @@ private fun AuthScreen(gateway: AuthGateway?, busy: Boolean, onBusyChange: (Bool
             }
             Spacer(Modifier.height(20.dp))
             Text("18+ only · By continuing, you agree to our Terms & Privacy Policy.",
-                color = Color(0xFF9CA3AF), fontSize = 11.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
+                color = Muted, fontSize = 11.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 18.dp))
             Spacer(Modifier.height(6.dp))
             HelpLinks(enabled = !busy) {
@@ -355,20 +355,20 @@ private fun AccountScreen(gateway: AuthGateway, account: AccountIdentity, onOpen
 
 @Composable
 private fun FieldLabel(label: String) {
-    Text(label, Modifier.fillMaxWidth().padding(bottom = 6.dp), color = Color(0xFF1F2937), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    Text(label, Modifier.fillMaxWidth().padding(bottom = 6.dp), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
 private fun EntryField(value: String, change: (String) -> Unit, placeholder: String, type: KeyboardType,
                        transformation: VisualTransformation = VisualTransformation.None,
                        trailing: @Composable (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).border(1.dp, Border, FieldShape).padding(start = 14.dp, end = 6.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min = JaanifyDesign.touch).border(1.dp, Border, FieldShape).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(value, change, modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { contentDescription = placeholder },
             singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 14.sp),
             cursorBrush = SolidColor(Pink), keyboardOptions = KeyboardOptions(keyboardType = type),
             visualTransformation = transformation,
-            decorationBox = { inner -> Box { if (value.isEmpty()) Text(placeholder, color = Color(0xFF9CA3AF), fontSize = 14.sp); inner() } })
+            decorationBox = { inner -> Box { if (value.isEmpty()) Text(placeholder, color = Muted, fontSize = 14.sp); inner() } })
         trailing?.invoke()
     }
 }
@@ -376,10 +376,10 @@ private fun EntryField(value: String, change: (String) -> Unit, placeholder: Str
 @Composable
 private fun PhoneField(country: DialCountry, select: (DialCountry) -> Unit, number: String, change: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).border(1.dp, Border, FieldShape),
+    Row(Modifier.fillMaxWidth().heightIn(min = JaanifyDesign.touch).border(1.dp, Border, FieldShape),
         verticalAlignment = Alignment.CenterVertically) {
         Box {
-            Row(Modifier.clickable(role = Role.Button) { expanded = true }.semantics { contentDescription = "Country dial code" }.padding(12.dp),
+            Row(Modifier.heightIn(min = JaanifyDesign.touch).clickable(role = Role.Button) { expanded = true }.semantics { contentDescription = "Country dial code" }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(country.flag, fontSize = 15.sp); Spacer(Modifier.width(4.dp)); Text("⌄", color = Muted, fontSize = 14.sp)
             }
@@ -394,7 +394,7 @@ private fun PhoneField(country: DialCountry, select: (DialCountry) -> Unit, numb
         BasicTextField(number, change, Modifier.weight(1f).padding(vertical = 12.dp, horizontal = 2.dp).semantics { contentDescription = "Phone Number" },
             singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 14.sp),
             cursorBrush = SolidColor(Pink), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            decorationBox = { inner -> Box { if (number.isEmpty()) Text("300 1234567", color = Color(0xFF9CA3AF), fontSize = 14.sp); inner() } })
+            decorationBox = { inner -> Box { if (number.isEmpty()) Text("300 1234567", color = Muted, fontSize = 14.sp); inner() } })
     }
 }
 
@@ -403,8 +403,8 @@ private fun MethodTabs(phone: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(true, false).forEach { selected ->
             val active = phone == selected
-            Box(Modifier.weight(1f).heightIn(min = 44.dp).border(if (active) 1.5.dp else 1.dp, if (active) Pink else Border, FieldShape)
-                .clip(FieldShape).selectable(selected = active, role = Role.Tab, onClick = { change(selected) }), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).heightIn(min = JaanifyDesign.touch).border(if (active) 1.5.dp else 1.dp, if (active) Pink else Border, FieldShape)
+                .clip(FieldShape).background(if (active) JaanifyDesign.soft else JaanifyDesign.surface).selectable(selected = active, role = Role.Tab, onClick = { change(selected) }), contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val tint = if (active) Pink else Color(0xFF374151)
                     Image(painterResource(if (selected) Res.drawable.phone_mark else Res.drawable.email_mark), null,
@@ -418,8 +418,8 @@ private fun MethodTabs(phone: Boolean, change: (Boolean) -> Unit) {
 
 @Composable
 private fun PinkButton(label: String, enabled: Boolean = true, click: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).alpha(if (enabled) 1f else .6f).shadow(6.dp, FieldShape, ambientColor = Pink, spotColor = Pink)
-        .clip(FieldShape).background(Brush.horizontalGradient(listOf(Color(0xFFF60880), Color(0xFFD9006E))))
+    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).alpha(if (enabled) 1f else .6f).shadow(1.dp, FieldShape)
+        .clip(FieldShape).background(Pink)
         .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center) {
         Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -428,7 +428,7 @@ private fun PinkButton(label: String, enabled: Boolean = true, click: () -> Unit
 
 @Composable
 private fun GoogleButton(enabled: Boolean = true, click: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).alpha(if (enabled) 1f else .6f).border(1.dp, Border, FieldShape).clip(FieldShape)
+    Row(Modifier.fillMaxWidth().heightIn(min = JaanifyDesign.touch).alpha(if (enabled) 1f else .6f).border(1.dp, Border, FieldShape).clip(FieldShape)
         .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(10.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(Res.drawable.google_mark), null, Modifier.size(16.dp))
@@ -441,7 +441,7 @@ private fun GoogleButton(enabled: Boolean = true, click: () -> Unit) {
 private fun DividerLabel(label: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.weight(1f), color = Border)
-        Text(label, Modifier.padding(horizontal = 10.dp), color = Color(0xFF9CA3AF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, Modifier.padding(horizontal = 10.dp), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         HorizontalDivider(Modifier.weight(1f), color = Border)
     }
 }
@@ -449,7 +449,7 @@ private fun DividerLabel(label: String) {
 @Composable
 private fun StatusMessage(message: String) {
     Text(message, Modifier.fillMaxWidth().background(Color(0xFFFFF1F5), FieldShape).border(1.dp, Color(0xFFFECDD3), FieldShape).padding(12.dp),
-        fontSize = 12.sp, color = Color(0xFF9F1239), lineHeight = 17.sp)
+        fontSize = 12.sp, color = JaanifyDesign.error, lineHeight = 17.sp)
 }
 
 @Composable

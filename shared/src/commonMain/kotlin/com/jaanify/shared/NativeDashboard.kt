@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -56,13 +57,13 @@ import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private val ShellPink = Color(0xFFE30076)
-private val ShellInk = Color(0xFF101828)
-private val ShellMuted = Color(0xFF6A7282)
-private val ShellBlush = Color(0xFFFDF2F8)
-private val ShellRose = Color(0xFFFCE7F3)
-private val ShellBorder = Color(0xFFF3E4EC)
-private val ShellDeep = Color(0xFFCC0066)
+private val ShellPink = JaanifyDesign.primary
+private val ShellInk = JaanifyDesign.ink
+private val ShellMuted = JaanifyDesign.muted
+private val ShellBlush = JaanifyDesign.canvas
+private val ShellRose = JaanifyDesign.soft
+private val ShellBorder = JaanifyDesign.stroke
+private val ShellDeep = JaanifyDesign.deep
 private enum class HomeTab(val title: String, val mark: String) {
     Chats("Chats", "chat"), Calls("Calls", "phone"), Partner("Partner", "heart"), Profile("Profile", "person")
 }
@@ -123,7 +124,7 @@ internal fun NativeDashboard(
             else -> tab = HomeTab.Chats
         }
     }
-    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFFDE8F3), ShellBlush, ShellBlush)))) {
+    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(ShellRose, ShellBlush, ShellBlush)))) {
         val current = selected
         when {
             current != null -> ConversationScreen(account, current, social, onStartCall, onBack = { selected = null })
@@ -147,7 +148,7 @@ internal fun NativeDashboard(
                         BrandIconButton("settings", "Profile and settings", onClick = { tab = HomeTab.Profile })
                     }
                     HomeTab.Partner -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.size(44.dp))
+                        Spacer(Modifier.size(JaanifyDesign.touch))
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Partner Hub ♥", fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 22.sp)
                             Text("Your relationship, in one beautiful place.", color = ShellMuted, fontSize = 11.sp, textAlign = TextAlign.Center)
@@ -177,14 +178,14 @@ internal fun NativeDashboard(
                     }
                 }
                 Surface(color = Color.White, border = BorderStroke(1.dp, ShellBorder)) {
-                    Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                         HomeTab.entries.forEach { item ->
                             val color = if (tab == item) ShellDeep else ShellMuted
-                            Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { tab = item },
+                            Column(Modifier.weight(1f).heightIn(min = 64.dp).clickable(role = Role.Tab) { tab = item }.padding(vertical = 5.dp, horizontal = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                BrandIcon(item.mark, color, Modifier.size(23.dp))
+                                Box(Modifier.width(56.dp).height(32.dp).background(if (tab == item) ShellRose else Color.Transparent, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) { BrandIcon(item.mark, color, Modifier.size(22.dp)) }
                                 Spacer(Modifier.height(4.dp))
-                                Text(item.title, color = color, fontWeight = if (tab == item) FontWeight.Bold else FontWeight.Medium, fontSize = 11.sp)
+                                Text(item.title, color = color, fontWeight = if (tab == item) FontWeight.Bold else FontWeight.Medium, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -266,9 +267,10 @@ private fun ChatsPage(account: AccountIdentity, partner: Remote<PartnerState>, s
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 SmallAction(if (archived) "All chats" else "Archived", "archive", archived) { archived = !archived; showLocked = false }
                 SmallAction("Locked chats", "lock", showLocked) { showLocked = !showLocked }
-                Spacer(Modifier.weight(1f))
+                }
                 BrandIconButton("plus", "New chat", tint = ShellDeep, onClick = onNew)
             }
         }
@@ -462,7 +464,7 @@ private fun CallsPage(uid: String, social: SocialGateway, threads: Remote<List<D
     preview?.let { call ->
         val peer = threads.data?.firstOrNull { it.peerId == call.peerId && !it.protected }
         val canCall = onStartCall != null && peer != null && threads.error == null && !threads.cached
-        AlertDialog(onDismissRequest = { preview = null }, containerColor = Color.White, shape = RoundedCornerShape(26.dp),
+        AlertDialog(onDismissRequest = { preview = null }, containerColor = Color.White, shape = RoundedCornerShape(JaanifyDesign.sheetRadius),
             title = { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Avatar(call.name, size = 82)
                 Text(call.name, color = ShellInk, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
@@ -497,11 +499,11 @@ private fun CallsPage(uid: String, social: SocialGateway, threads: Remote<List<D
         }
         if (searchOpen) item { SearchBox(query, { query = it.take(100) }, "Search calls") }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("All Calls", "Missed", "Incoming", "Outgoing").forEach { label ->
                     val active = label == filter
-                    Box(Modifier.weight(1f).height(42.dp).clip(CircleShape).background(if (active) ShellDeep else Color.White).border(1.dp, ShellBorder, CircleShape).clickable { filter = label }, contentAlignment = Alignment.Center) {
-                        Text(label, color = if (active) Color.White else ShellInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Box(Modifier.widthIn(min = 72.dp).heightIn(min = JaanifyDesign.touch).clip(CircleShape).background(if (active) ShellDeep else Color.White).border(1.dp, ShellBorder, CircleShape).clickable { filter = label }, contentAlignment = Alignment.Center) {
+                        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), color = if (active) Color.White else ShellInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -519,7 +521,7 @@ private fun CallsPage(uid: String, social: SocialGateway, threads: Remote<List<D
                         Avatar(call.name, size = 50); Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(call.name, fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text((if (missed) "× " else if (call.outgoing) "↗ " else "↙ ") + direction + " · " + (if (call.type == "video") "Video" else "Audio"), color = if (missed) Color(0xFFDC2626) else ShellMuted, fontSize = 12.sp)
+                            Text((if (missed) "× " else if (call.outgoing) "↗ " else "↙ ") + direction + " · " + (if (call.type == "video") "Video" else "Audio"), color = if (missed) JaanifyDesign.error else ShellMuted, fontSize = 12.sp)
                             if (call.displayTime.isNotBlank()) Text(call.displayTime, color = ShellMuted, fontSize = 11.sp)
                         }
                         Box(Modifier.size(42.dp).background(ShellBlush, CircleShape), contentAlignment = Alignment.Center) {
@@ -553,7 +555,7 @@ private fun PartnerPage(account: AccountIdentity, state: Remote<PartnerState>, o
                         BrandIcon("next", ShellDeep, Modifier.size(17.dp))
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xFFBC718F), Color(0xFF82455F), Color(0xFF54213F))))) {
+                Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(JaanifyDesign.sheetRadius)).background(Brush.verticalGradient(listOf(Color(0xFFBC718F), Color(0xFF82455F), Color(0xFF54213F))))) {
                     JaanifyCover(Modifier.fillMaxSize(), dark = true)
                     DecorativeHearts()
                     Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
@@ -617,7 +619,7 @@ private fun PartnerPage(account: AccountIdentity, state: Remote<PartnerState>, o
             }
         }
         BrandCard(click = { selectedFeature = "Couple Space Premium" }) {
-            Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellDeep, Color(0xFFF72A91)))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellDeep, ShellPink))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 BrandIcon("heart", Color.White, Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Unlock your Couple Space", color = Color.White, fontWeight = FontWeight.Bold)
@@ -715,7 +717,7 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
             }
         }
         BrandCard {
-            Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellDeep, Color(0xFFFC3895)))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellDeep, ShellPink))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 BrandIcon("gift", Color.White, Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Jaanify Premium", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -751,7 +753,7 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
         Text("Help & Policies", color = ShellInk, fontWeight = FontWeight.Bold)
         HelpLinks(!busy, onHelp)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        notice?.let { Text(it, color = Color(0xFF166534)) }
+        notice?.let { Text(it, color = JaanifyDesign.success) }
         OutlinedButton(enabled = !busy, onClick = {
             busy = true
             scope.launch {
@@ -807,7 +809,7 @@ private fun NotificationInboxPage(social: SocialGateway, onBack: () -> Unit) {
 @Composable
 private fun BrandCard(modifier: Modifier = Modifier, click: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier = modifier.fillMaxWidth().then(if (click != null) Modifier.clickable(role = Role.Button) { click() } else Modifier),
-        shape = RoundedCornerShape(17.dp), color = Color.White, border = BorderStroke(1.dp, ShellBorder), shadowElevation = 1.dp) {
+        shape = RoundedCornerShape(JaanifyDesign.cardRadius), color = Color.White, border = BorderStroke(1.dp, ShellBorder), shadowElevation = 1.dp) {
         Column(content = content)
     }
 }
@@ -815,12 +817,12 @@ private fun BrandCard(modifier: Modifier = Modifier, click: (() -> Unit)? = null
 @Composable
 private fun SearchBox(value: String, change: (String) -> Unit, hint: String) {
     BrandCard {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = JaanifyDesign.touch).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             BrandIcon("search", ShellMuted, Modifier.size(19.dp)); Spacer(Modifier.width(9.dp))
             BasicTextField(value, change, Modifier.weight(1f), singleLine = true,
                 textStyle = TextStyle(color = ShellInk, fontSize = 14.sp), cursorBrush = SolidColor(ShellPink),
                 decorationBox = { inner ->
-                    Box { if (value.isEmpty()) Text(hint, fontSize = 14.sp, color = Color(0xFF9CA3AF)); inner() }
+                    Box { if (value.isEmpty()) Text(hint, fontSize = 14.sp, color = ShellMuted); inner() }
                 })
         }
     }
@@ -828,7 +830,7 @@ private fun SearchBox(value: String, change: (String) -> Unit, hint: String) {
 
 @Composable
 private fun SmallAction(label: String, icon: String, active: Boolean, click: () -> Unit) {
-    Row(Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (active) ShellRose else Color.White)
+    Row(Modifier.heightIn(min = JaanifyDesign.touch).clip(RoundedCornerShape(JaanifyDesign.fieldRadius)).background(if (active) ShellRose else Color.White)
         .border(1.dp, ShellBorder, RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = click)
         .padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         BrandIcon(icon, ShellDeep, Modifier.size(15.dp)); Text(label, color = ShellInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -837,7 +839,7 @@ private fun SmallAction(label: String, icon: String, active: Boolean, click: () 
 
 @Composable
 private fun BrandIconButton(name: String, description: String, tint: Color = ShellInk, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp).semantics { contentDescription = description }) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(JaanifyDesign.touch).semantics { contentDescription = description }) {
         BrandIcon(name, if (enabled) tint else ShellMuted.copy(alpha = .4f), Modifier.size(23.dp))
     }
 }

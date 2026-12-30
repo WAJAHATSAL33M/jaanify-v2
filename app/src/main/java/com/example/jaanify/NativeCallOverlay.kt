@@ -1,6 +1,7 @@
 package com.jaanify.app
 
 import android.view.SurfaceView
+import com.jaanify.shared.JaanifyDesign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -18,15 +19,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-private val CallPink = Color(0xFFE30076)
-private val CallDark = Color(0xFF23141F)
-private val CallBlush = Color(0xFFFFE8F3)
+private val CallPink = JaanifyDesign.primary
+private val CallDark = JaanifyDesign.call
+private val CallBlush = JaanifyDesign.soft
 
 @Composable
 internal fun NativeCallOverlay(controller: AndroidCallController) {
     val state by controller.ui.collectAsState()
     val call = state.call
-    MaterialTheme(colorScheme = lightColorScheme(primary = CallPink, surface = Color.White)) {
+    MaterialTheme(colorScheme = JaanifyDesign.colors, typography = JaanifyDesign.typography, shapes = JaanifyDesign.shapes) {
         if (call != null || state.busy) {
             Dialog(onDismissRequest = {}, properties = DialogProperties(
                 dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false
@@ -72,9 +73,9 @@ internal fun NativeCallOverlay(controller: AndroidCallController) {
                     state.error?.let { Text(it, color = CallBlush, modifier = Modifier.padding(8.dp)) }
                     if (call?.status == "ringing" && state.incoming) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = controller::end, enabled = !state.busy, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)),
+                            Button(onClick = controller::end, enabled = !state.busy, colors = ButtonDefaults.buttonColors(containerColor = JaanifyDesign.error),
                                 modifier = Modifier.weight(1f).height(58.dp)) { Text("Decline") }
-                            Button(onClick = controller::accept, enabled = !state.busy, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
+                            Button(onClick = controller::accept, enabled = !state.busy, colors = ButtonDefaults.buttonColors(containerColor = JaanifyDesign.success),
                                 modifier = Modifier.weight(1f).height(58.dp)) { Text("Accept") }
                         }
                     } else if (call != null) {
@@ -96,7 +97,7 @@ internal fun NativeCallOverlay(controller: AndroidCallController) {
                             Spacer(Modifier.height(8.dp))
                         }
                         Button(onClick = controller::end, enabled = !state.busy,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)),
+                            colors = ButtonDefaults.buttonColors(containerColor = JaanifyDesign.error),
                             modifier = Modifier.fillMaxWidth().height(58.dp)) {
                             Text(if (call.status == "ringing") "Cancel call" else "End call")
                         }

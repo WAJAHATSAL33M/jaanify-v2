@@ -50,10 +50,10 @@ internal fun NativeHelpScreen(
     var submitting by remember(page, account?.uid) { mutableStateOf(false) }
     BackHandler(enabled = true) { if (!submitting) onBack() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 0.dp, tonalElevation = 0.dp) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack, enabled = !submitting) { Text("‹ Back") }
+                TextButton(onClick = onBack, enabled = !submitting, modifier = Modifier.heightIn(min = JaanifyDesign.touch)) { Text("‹ Back") }
                 Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold)
             }
@@ -111,7 +111,7 @@ private fun PolicyDocument(path: String) {
                         if (isHeading && paragraph.contains('\n')) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(heading, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text(paragraph.substringAfter('\n'), fontSize = 14.sp, lineHeight = 21.sp)
+                                Text(paragraph.substringAfter('\n'), fontSize = 15.sp, lineHeight = 22.sp)
                             }
                         } else {
                             Text(paragraph, fontSize = if (isHeading) 16.sp else 14.sp,
@@ -180,7 +180,7 @@ private fun PaymentPolicy(onSupport: () -> Unit) {
 
 @Composable
 private fun HelpCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = RoundedCornerShape(JaanifyDesign.cardRadius), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             content()
