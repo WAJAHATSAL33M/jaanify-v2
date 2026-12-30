@@ -23,3 +23,6 @@ This milestone uses Compose Multiplatform for the signed-in UI, with Android Fir
 4. Opt in to notifications, grant system permission, test foreground and background message delivery, tap through to the correct conversation, test opt-out and logout.
 5. Confirm offline, permission denied, missing profile and backend failure states; confirm neither account can read the other's private data without valid membership.
 6. Confirm supported help routes remain native. Real calling, purchase, media, and iOS tests are release gates for later milestones.
+
+## Agora staging foundation
+The separate `backend/agora/` module contains authenticated callable session management and short-lived RTC token issuance. It is not deployed. See its README for Secret Manager, App Check, and remaining client and production requirements.
