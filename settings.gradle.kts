@@ -8,7 +8,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google(); mavenCentral()
-        maven { url = uri("https://download.agora.io/maven/"); content { includeGroup("io.agora.rtc") } }
+        maven { url = uri("https://download.agora.io/maven/"); content { includeGroup("io.agora.rtc"); includeGroup("io.agora.infra") } }
     }
 }
 rootProject.name = "jaanify"
