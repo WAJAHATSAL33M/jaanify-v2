@@ -14,7 +14,7 @@ data class DirectMessage(
     val readBy: List<String>, val deleted: Boolean, val attachment: String?,
     val pending: Boolean, val displayTime: String = ""
 )
-data class RecentCall(val id: String, val name: String, val type: String, val status: String, val outgoing: Boolean, val timestamp: Long, val displayTime: String = "")
+data class RecentCall(val id: String, val name: String, val type: String, val status: String, val outgoing: Boolean, val timestamp: Long, val displayTime: String = "", val peerId: String? = null)
 data class PartnerState(val connected: Boolean = false, val partnerName: String = "", val startDate: String = "")
 data class PublicProfile(val name: String = "", val username: String = "", val bio: String = "")
 data class NotificationRoute(val kind: String, val id: String? = null)

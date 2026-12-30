@@ -207,7 +207,8 @@ class AndroidSocialGateway(
                 val outgoing = d.str("callerUid") == uid
                 RecentCall(d.id, (if (d.getBoolean("isGroupCall") == true) d.str("groupName")
                     else if (outgoing) d.str("calleeName") else d.str("callerName")).ifBlank { "Jaanify member" },
-                    d.str("callType"), d.str("status"), outgoing, d.whenMs("createdAt"), displayTime(d.whenMs("createdAt"), true))
+                    d.str("callType"), d.str("status"), outgoing, d.whenMs("createdAt"), displayTime(d.whenMs("createdAt"), true),
+                    if (d.getBoolean("isGroupCall") == true) null else d.strings("participants").takeIf { it.size == 2 && uid in it }?.firstOrNull { it != uid && idOk(it) })
             }.sortedByDescending { it.timestamp }
         }
 

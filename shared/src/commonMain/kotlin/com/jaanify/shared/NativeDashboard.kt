@@ -171,7 +171,7 @@ internal fun NativeDashboard(
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     when (tab) {
                         HomeTab.Chats -> ChatsPage(account, partner, threads, onPartner = { tab = HomeTab.Partner }, onOpen = { selected = it }, onNew = { directory = true })
-                        HomeTab.Calls -> CallsPage(account.uid, social, onStartCall != null)
+                        HomeTab.Calls -> CallsPage(account.uid, social, threads, onStartCall)
                         HomeTab.Partner -> PartnerPage(account, partner, onHelp = { onHelp(HelpPage.Support) })
                         HomeTab.Profile -> ProfilePage(account, auth, social, partner, threads.data?.count { !it.protected } ?: 0, onPartner = { tab = HomeTab.Partner }, onInbox = { inboxOpen = true }, onHelp = onHelp)
                     }
@@ -453,11 +453,33 @@ private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, s
 }
 
 @Composable
-private fun CallsPage(uid: String, social: SocialGateway, callingEnabled: Boolean) {
+private fun CallsPage(uid: String, social: SocialGateway, threads: Remote<List<DirectThread>>, onStartCall: ((String, String, Boolean) -> Unit)?) {
     val source = remember(uid, social) { social.calls(uid) }
     val state by source.collectAsState(Remote())
     var filter by remember { mutableStateOf("All Calls") }
     var searchOpen by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<RecentCall?>(null) }
+    preview?.let { call ->
+        val peer = threads.data?.firstOrNull { it.peerId == call.peerId && !it.protected }
+        val canCall = onStartCall != null && peer != null && threads.error == null && !threads.cached
+        AlertDialog(onDismissRequest = { preview = null }, containerColor = Color.White, shape = RoundedCornerShape(26.dp),
+            title = { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Avatar(call.name, size = 82)
+                Text(call.name, color = ShellInk, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
+                Text(if (call.type == "video") "Video call" else "Audio call", color = ShellMuted, fontSize = 14.sp)
+                if (call.displayTime.isNotBlank()) Text(call.displayTime, color = ShellMuted, fontSize = 12.sp)
+            } },
+            text = { Column(Modifier.fillMaxWidth().background(ShellBlush, RoundedCornerShape(14.dp)).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Call history", color = ShellMuted, fontSize = 12.sp)
+                Text(call.status.replaceFirstChar { it.uppercase() }.ifBlank { "Unknown" }, fontWeight = FontWeight.Bold, color = ShellInk)
+                if (!canCall) Text("Call again from an available direct chat.", color = ShellMuted, fontSize = 11.sp, textAlign = TextAlign.Center)
+            } },
+            confirmButton = {
+                if (canCall && peer != null && onStartCall != null) Button(onClick = { preview = null; onStartCall(peer.peerId, peer.name, call.type == "video") }) { Text("Call again") }
+                else TextButton(onClick = { preview = null }) { Text("Close") }
+            },
+            dismissButton = { if (canCall) TextButton(onClick = { preview = null }) { Text("Cancel") } })
+    }
     var query by remember { mutableStateOf("") }
     val calls = state.data.orEmpty().filter { call ->
         val missed = call.status in listOf("missed", "declined")
@@ -492,7 +514,7 @@ private fun CallsPage(uid: String, social: SocialGateway, callingEnabled: Boolea
             else -> items(calls, key = { it.id }) { call ->
                 val missed = call.status in listOf("missed", "declined")
                 val direction = if (missed) "Missed call" else if (call.outgoing) "Outgoing call" else "Incoming call"
-                BrandCard {
+                BrandCard(click = { preview = call }) {
                     Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(call.name, size = 50); Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -507,7 +529,7 @@ private fun CallsPage(uid: String, social: SocialGateway, callingEnabled: Boolea
                 }
             }
         }
-        if (callingEnabled) item { Text("Start a new call from a direct conversation.", fontSize = 11.sp, color = ShellMuted, modifier = Modifier.padding(6.dp)) }
+        if (onStartCall != null) item { Text("Start a new call from a direct conversation.", fontSize = 11.sp, color = ShellMuted, modifier = Modifier.padding(6.dp)) }
     }
 }
 
@@ -745,7 +767,11 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
 private fun NotificationInboxPage(social: SocialGateway, onBack: () -> Unit) {
     val alerts by social.notificationInbox.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Notifications", onBack)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BrandIconButton("back", "Back", onClick = onBack)
+            Text("Notifications", color = ShellInk, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            BrandIconButton("settings", "Notification settings", onClick = social::openNotificationSettings)
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Received on this device", color = ShellMuted, modifier = Modifier.weight(1f), fontSize = 13.sp)
             TextButton(onClick = social::clearAlertInbox, enabled = alerts.isNotEmpty()) { Text("Clear") }
@@ -762,14 +788,15 @@ private fun NotificationInboxPage(social: SocialGateway, onBack: () -> Unit) {
                     "native_call" -> "Incoming call"
                     else -> "Jaanify alert"
                 }
-                Surface(color = if (alert.read) Color.White else ShellBlush, shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { social.openAlert(alert) }) {
+                BrandCard(click = { social.openAlert(alert) }) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BrandIcon(if (alert.kind == "native_call") "phone" else "bell", ShellDeep, Modifier.size(21.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(title, fontWeight = if (alert.read) FontWeight.Medium else FontWeight.Bold, color = ShellInk)
                             Text(if (alert.read) "Opened" else "New", fontSize = 12.sp, color = ShellMuted)
                         }
-                        Text("›", color = ShellPink, fontSize = 22.sp)
+                        if (!alert.read) Box(Modifier.size(8.dp).background(ShellPink, CircleShape)) else BrandIcon("next", ShellMuted, Modifier.size(16.dp))
                     }
                 }
             }
