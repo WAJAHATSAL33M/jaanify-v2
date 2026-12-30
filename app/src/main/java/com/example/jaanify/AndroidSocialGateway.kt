@@ -27,6 +27,14 @@ private fun DocumentSnapshot.strings(name: String): List<String> =
     (get(name) as? List<*>)?.filterIsInstance<String>().orEmpty()
 private fun DocumentSnapshot.stringMap(name: String): Map<*, *> = (get(name) as? Map<*, *>).orEmpty()
 private fun DocumentSnapshot.whenMs(field: String): Long = (get(field) as? Timestamp)?.toDate()?.time ?: 0L
+private fun displayTime(ms: Long, includeDate: Boolean = false): String {
+    if (ms <= 0L) return ""
+    val date = java.util.Date(ms)
+    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(date)
+    return if (includeDate && !android.text.format.DateUtils.isToday(ms)) java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(date) + " · " + time
+    else if (!includeDate && !android.text.format.DateUtils.isToday(ms)) java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(date)
+    else time
+}
 private fun idOk(id: String) = id.matches(Regex("[A-Za-z0-9_-]{1,128}"))
 private fun safeSocialError(e: Exception): String = when ((e as? FirebaseFirestoreException)?.code) {
     FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Access denied. Check the active account and Firestore permissions."
@@ -99,7 +107,7 @@ class AndroidSocialGateway(
             name = if (protect) "Locked chat" else (doc.stringMap("participantNames")[peer] as? String).orEmpty().ifBlank { "Jaanify member" },
             preview = if (protect) "" else doc.str("lastMessageText"), timestamp = doc.whenMs("lastMessageAt"),
             unread = if (protect) 0 else ((doc.stringMap("unreadBy")[uid] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
-            archived = uid in doc.strings("archivedBy"), protected = protect
+            archived = uid in doc.strings("archivedBy"), protected = protect, displayTime = if (protect) "" else displayTime(doc.whenMs("lastMessageAt"))
         )
     }
 
@@ -120,7 +128,7 @@ class AndroidSocialGateway(
                         it.str("audioUrl").isNotBlank() -> "Voice message"
                         it.str("imageUrl").isNotBlank() -> "Photo"
                         else -> null
-                    }, it.metadata.hasPendingWrites())
+                    }, it.metadata.hasPendingWrites(), displayTime(it.whenMs("createdAt"), true))
             }
         }
     }
@@ -199,7 +207,7 @@ class AndroidSocialGateway(
                 val outgoing = d.str("callerUid") == uid
                 RecentCall(d.id, (if (d.getBoolean("isGroupCall") == true) d.str("groupName")
                     else if (outgoing) d.str("calleeName") else d.str("callerName")).ifBlank { "Jaanify member" },
-                    d.str("callType"), d.str("status"), outgoing, d.whenMs("createdAt"))
+                    d.str("callType"), d.str("status"), outgoing, d.whenMs("createdAt"), displayTime(d.whenMs("createdAt"), true))
             }.sortedByDescending { it.timestamp }
         }
 

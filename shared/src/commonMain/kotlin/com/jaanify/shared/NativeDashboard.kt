@@ -1,6 +1,23 @@
 package com.jaanify.shared
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -36,9 +53,12 @@ import kotlinx.coroutines.launch
 private val ShellPink = Color(0xFFE30076)
 private val ShellInk = Color(0xFF101828)
 private val ShellMuted = Color(0xFF6A7282)
-private val ShellBlush = Color(0xFFFFF1F7)
+private val ShellBlush = Color(0xFFFDF2F8)
+private val ShellRose = Color(0xFFFCE7F3)
+private val ShellBorder = Color(0xFFF3E4EC)
+private val ShellDeep = Color(0xFFCC0066)
 private enum class HomeTab(val title: String, val mark: String) {
-    Chats("Chats", "✉"), Calls("Calls", "☎"), Partner("Partner", "♡"), Profile("Profile", "●")
+    Chats("Chats", "chat"), Calls("Calls", "phone"), Partner("Partner", "heart"), Profile("Profile", "person")
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -50,7 +70,6 @@ internal fun NativeDashboard(
     onStartCall: ((String, String, Boolean) -> Unit)?,
     onHelp: (HelpPage) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
     var tab by remember(account.uid) { mutableStateOf(HomeTab.Chats) }
     var selected by remember(account.uid) { mutableStateOf<DirectThread?>(null) }
     var inboxOpen by remember(account.uid) { mutableStateOf(false) }
@@ -60,12 +79,14 @@ internal fun NativeDashboard(
     val threadFlow = remember(account.uid, social) { social.threads(account.uid) }
     val threads by threadFlow.collectAsState(Remote())
     val route by social.notificationRoute.collectAsState()
+    val partnerFlow = remember(account.uid, social) { social.partner(account.uid) }
+    val partner by partnerFlow.collectAsState(Remote())
 
     // Protect conversations locked or hidden on another client while this screen is open.
     LaunchedEffect(threads.data, threads.error) {
         val previous = selected ?: return@LaunchedEffect
         val latest = threads.data?.firstOrNull { it.id == previous.id }
-        if (latest?.protected == true || threads.error != null) {
+        if (latest?.protected == true || threads.error != null || (threads.data != null && latest == null)) {
             selected = null
             notice = "This conversation is no longer available."
         } else if (latest != null) selected = latest
@@ -96,7 +117,7 @@ internal fun NativeDashboard(
             else -> tab = HomeTab.Chats
         }
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFFDE8F3), ShellBlush, ShellBlush)))) {
         val current = selected
         when {
             current != null -> ConversationScreen(account, current, social, onStartCall, onBack = { selected = null })
@@ -105,16 +126,32 @@ internal fun NativeDashboard(
                 directory = false; selected = it
             })
             else -> {
-                Surface(color = Color.White, shadowElevation = 2.dp) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Image(painterResource(Res.drawable.jaanify_logo), "Jaanify",
-                            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)))
-                        Spacer(Modifier.width(9.dp))
-                        Text(if (tab == HomeTab.Chats) "Jaanify" else tab.title, color = ShellPink,
-                            fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { inboxOpen = true }) { Text(if (alerts.any { !it.read }) "Alerts •" else "Alerts") }
-                        if (tab == HomeTab.Chats) TextButton(onClick = { directory = true }) { Text("+ New chat") }
+                when (tab) {
+                    HomeTab.Chats, HomeTab.Calls -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Image(painterResource(Res.drawable.jaanify_logo), "Jaanify", Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Jaanify", color = ShellDeep, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, modifier = Modifier.weight(1f))
+                        Box {
+                            BrandIconButton("bell", "Notifications", onClick = { inboxOpen = true })
+                            val unread = alerts.count { !it.read }
+                            if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(16.dp).background(ShellPink, CircleShape), contentAlignment = Alignment.Center) {
+                                Text(if (unread > 9) "9+" else unread.toString(), color = Color.White, fontSize = 9.sp)
+                            }
+                        }
+                        BrandIconButton("settings", "Profile and settings", onClick = { tab = HomeTab.Profile })
+                    }
+                    HomeTab.Partner -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.size(44.dp))
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Partner Hub ♥", fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 22.sp)
+                            Text("Your relationship, in one beautiful place.", color = ShellMuted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                        }
+                        BrandIconButton("settings", "Partner settings", tint = ShellPink, onClick = { tab = HomeTab.Profile })
+                    }
+                    HomeTab.Profile -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BrandIconButton("back", "Back to chats", onClick = { tab = HomeTab.Chats })
+                        Text("My Profile", color = ShellInk, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                        BrandIconButton("settings", "Notification settings", onClick = social::openNotificationSettings)
                     }
                 }
                 notice?.let {
@@ -127,23 +164,23 @@ internal fun NativeDashboard(
                 }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     when (tab) {
-                        HomeTab.Chats -> ChatsPage(threads, onOpen = { selected = it }, onNew = { directory = true })
+                        HomeTab.Chats -> ChatsPage(account, partner, threads, onPartner = { tab = HomeTab.Partner }, onOpen = { selected = it }, onNew = { directory = true })
                         HomeTab.Calls -> CallsPage(account.uid, social, onStartCall != null)
-                        HomeTab.Partner -> PartnerPage(account.uid, social, onHelp = { onHelp(HelpPage.Support) })
-                        HomeTab.Profile -> ProfilePage(account, auth, social, onHelp)
+                        HomeTab.Partner -> PartnerPage(account, partner, onHelp = { onHelp(HelpPage.Support) })
+                        HomeTab.Profile -> ProfilePage(account, auth, social, partner, threads.data?.count { !it.protected } ?: 0, onPartner = { tab = HomeTab.Partner }, onInbox = { inboxOpen = true }, onHelp = onHelp)
                     }
                 }
-                NavigationBar(containerColor = Color.White, windowInsets = WindowInsets(0, 0, 0, 0)) {
-                    HomeTab.entries.forEach { item ->
-                        NavigationBarItem(
-                            selected = tab == item, onClick = { tab = item },
-                            icon = { Text(item.mark, fontSize = 23.sp, fontWeight = FontWeight.Bold) },
-                            label = { Text(item.title, fontWeight = if (tab == item) FontWeight.Bold else FontWeight.Medium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = ShellPink, selectedTextColor = ShellPink,
-                                indicatorColor = ShellBlush, unselectedIconColor = ShellMuted, unselectedTextColor = ShellMuted
-                            )
-                        )
+                Surface(color = Color.White, border = BorderStroke(1.dp, ShellBorder)) {
+                    Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+                        HomeTab.entries.forEach { item ->
+                            val color = if (tab == item) ShellDeep else ShellMuted
+                            Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { tab = item },
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                BrandIcon(item.mark, color, Modifier.size(23.dp))
+                                Spacer(Modifier.height(4.dp))
+                                Text(item.title, color = color, fontWeight = if (tab == item) FontWeight.Bold else FontWeight.Medium, fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }
@@ -152,10 +189,10 @@ internal fun NativeDashboard(
 }
 
 @Composable
-private fun Avatar(name: String, modifier: Modifier = Modifier) {
+private fun Avatar(name: String, modifier: Modifier = Modifier, size: Int = 48) {
     val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
         .joinToString("") { it.first().uppercaseChar().toString() }.ifBlank { "J" }
-    Box(modifier.size(48.dp).clip(CircleShape).background(ShellBlush), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size.dp).clip(CircleShape).background(ShellRose).border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
         Text(initials, color = ShellPink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
     }
 }
@@ -171,47 +208,92 @@ private fun EmptyState(title: String, body: String, action: (() -> Unit)? = null
 }
 
 @Composable
-private fun ChatsPage(state: Remote<List<DirectThread>>, onOpen: (DirectThread) -> Unit, onNew: () -> Unit) {
+private fun ChatsPage(account: AccountIdentity, partner: Remote<PartnerState>, state: Remote<List<DirectThread>>,
+    onPartner: () -> Unit, onOpen: (DirectThread) -> Unit, onNew: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var archived by remember { mutableStateOf(false) }
+    var cardVisible by remember { mutableStateOf(true) }
+    var showLocked by remember { mutableStateOf(false) }
     val all = state.data.orEmpty()
-    val protected = all.count { it.protected }
+    val protectedCount = all.count { it.protected }
     val list = all.filter { !it.protected && it.archived == archived &&
-        (it.name.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true)) }
-    Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(query, { query = it.take(100) }, modifier = Modifier.padding(16.dp).fillMaxWidth(),
-            label = { Text("Search chats") }, singleLine = true, shape = RoundedCornerShape(16.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !archived, onClick = { archived = false }, label = { Text("All chats") })
-            FilterChip(selected = archived, onClick = { archived = true }, label = { Text("Archived") })
+        (it.name.contains(query.trim().removePrefix("@"), ignoreCase = true) || it.preview.contains(query, ignoreCase = true)) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (partner.data?.connected == true || partner.data != null) item {
+            BrandCard {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (partner.data?.connected == true) "Your partner" else "Your Couple Space", color = ShellDeep, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    BrandIconButton(if (cardVisible) "up" else "down", if (cardVisible) "Hide partner card" else "Show partner card", tint = ShellDeep, onClick = { cardVisible = !cardVisible })
+                }
+                if (cardVisible) {
+                    if (partner.data?.connected == true) Row(Modifier.fillMaxWidth().clickable { onPartner() }.padding(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Avatar(account.name.orEmpty(), size = 54)
+                            Text(account.name.orEmpty(), fontSize = 13.sp, color = ShellInk, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("You", fontSize = 11.sp, color = ShellMuted)
+                        }
+                        Column(Modifier.weight(1.2f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            BrandIcon("heart", ShellPink, Modifier.size(30.dp))
+                            Text("Connected couple", fontSize = 10.sp, color = ShellDeep, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            Text("Partner Hub", fontSize = 10.sp, color = ShellMuted)
+                        }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Avatar(partner.data!!.partnerName, size = 54)
+                            Text(partner.data!!.partnerName, color = ShellInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Partner", fontSize = 11.sp, color = ShellMuted)
+                        }
+                    } else Row(Modifier.fillMaxWidth().clickable { onPartner() }.padding(start = 15.dp, end = 15.dp, bottom = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).background(ShellRose, CircleShape), contentAlignment = Alignment.Center) { BrandIcon("heart", ShellPink, Modifier.size(24.dp)) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Your person, your space", color = ShellInk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Open Partner Hub", color = ShellMuted, fontSize = 12.sp)
+                        }
+                        BrandIcon("next", ShellDeep, Modifier.size(18.dp))
+                    }
+                }
+            }
         }
-        if (state.cached) Text("Showing saved data while reconnecting", color = ShellMuted, modifier = Modifier.padding(horizontal = 16.dp), fontSize = 12.sp)
-        if (protected > 0) Text("Protected conversations are kept hidden until native unlocking is available.",
-            color = ShellMuted, modifier = Modifier.padding(16.dp), fontSize = 12.sp)
-        when {
-            state.error != null -> EmptyState("Could not load chats", state.error.orEmpty())
-            state.data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            list.isEmpty() -> EmptyState(if (archived) "No archived chats" else "No conversations",
-                if (query.isNotBlank()) "Try another search." else "Find a member by their exact Jaanify username.",
-                if (archived) null else onNew, "Start a chat")
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp)) {
-                items(list, key = { it.id }) { chat ->
-                    Surface(color = Color.White, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(chat) }) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(chat.name)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(chat.name, color = ShellInk, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(chat.preview.ifBlank { "Start a conversation" }, color = ShellMuted,
-                                    fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            if (chat.unread > 0) Box(Modifier.padding(start = 8.dp).sizeIn(minWidth = 24.dp, minHeight = 24.dp)
-                                .clip(CircleShape).background(ShellPink).padding(6.dp), contentAlignment = Alignment.Center) {
-                                Text(if (chat.unread > 99) "99+" else chat.unread.toString(), color = Color.White, fontSize = 11.sp)
+        item {
+            SearchBox(query, { query = it.take(100) }, "Search name or @username…")
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                SmallAction(if (archived) "All chats" else "Archived", "archive", archived) { archived = !archived; showLocked = false }
+                SmallAction("Locked chats", "lock", showLocked) { showLocked = !showLocked }
+                Spacer(Modifier.weight(1f))
+                BrandIconButton("plus", "New chat", tint = ShellDeep, onClick = onNew)
+            }
+        }
+        if (showLocked) item {
+            BrandCard { Column(Modifier.padding(16.dp)) {
+                Text("Locked chats", color = ShellInk, fontWeight = FontWeight.Bold)
+                Text(if (protectedCount == 0) "No protected conversations available." else "Protected conversations remain hidden until native unlocking is supported.", color = ShellMuted, fontSize = 12.sp)
+            } }
+        }
+        if (state.cached) item { Text("Offline · saved data", color = ShellMuted, fontSize = 12.sp) }
+        if (!showLocked) when {
+            state.error != null -> item { EmptyState("Could not load chats", state.error.orEmpty()) }
+            state.data == null -> item { Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            list.isEmpty() -> item { EmptyState(if (archived) "No archived chats" else "No conversations",
+                if (query.isNotBlank()) "Try another search." else "Find a member by their Jaanify username.", if (archived) null else onNew, "Start a chat") }
+            else -> items(list, key = { it.id }) { chat ->
+                BrandCard(click = { onOpen(chat) }) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(chat.name, size = 50)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(chat.name, color = ShellInk, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(chat.preview.ifBlank { "Start a conversation" }, color = ShellMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            if (chat.displayTime.isNotBlank()) Text(chat.displayTime, color = ShellMuted, fontSize = 10.sp)
+                            if (chat.unread > 0) Box(Modifier.sizeIn(minWidth = 23.dp, minHeight = 23.dp).background(ShellRose, CircleShape).padding(4.dp), contentAlignment = Alignment.Center) {
+                                Text(if (chat.unread > 99) "99+" else chat.unread.toString(), color = ShellDeep, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
-                    HorizontalDivider(color = ShellBlush)
                 }
             }
         }
@@ -222,7 +304,7 @@ private fun ChatsPage(state: Remote<List<DirectThread>>, onOpen: (DirectThread) 
 private fun ScreenHeader(title: String, onBack: () -> Unit, subtitle: String? = null) {
     Surface(color = Color.White, shadowElevation = 2.dp) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ Back") }
+            BrandIconButton("back", "Back", onClick = onBack)
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Bold, color = ShellInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 subtitle?.let { Text(it, fontSize = 12.sp, color = ShellMuted) }
@@ -295,17 +377,24 @@ private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, s
         catch (e: CancellationException) { throw e } catch (_: Exception) { /* Receipt is not claimed until confirmed by snapshot. */ }
     }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(thread.name, onBack, "Direct conversation")
-        if (onStartCall != null && !thread.protected) {
-            Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(enabled = state.error == null && state.data != null && !state.cached,
-                    onClick = { onStartCall(thread.peerId, thread.name, false) }) { Text("Voice call") }
-                TextButton(enabled = state.error == null && state.data != null && !state.cached,
-                    onClick = { onStartCall(thread.peerId, thread.name, true) }) { Text("Video call") }
+        Surface(color = Color.White, shadowElevation = 1.dp) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                BrandIconButton("back", "Back", onClick = onBack)
+                Avatar(thread.name, size = 39)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(thread.name, color = ShellInk, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (state.cached) "Offline" else "Direct conversation", color = ShellMuted, fontSize = 11.sp)
+                }
+                if (onStartCall != null && !thread.protected) {
+                    val available = state.error == null && state.data != null && !state.cached
+                    BrandIconButton("phone", "Voice call", ShellPink, enabled = available) { onStartCall(thread.peerId, thread.name, false) }
+                    BrandIconButton("video", "Video call", ShellPink, enabled = available) { onStartCall(thread.peerId, thread.name, true) }
+                }
             }
         }
         if (state.cached) Text("Offline · saved messages", color = ShellMuted, modifier = Modifier.padding(10.dp), fontSize = 12.sp)
-        Box(Modifier.fillMaxWidth().weight(1f).background(ShellBlush.copy(alpha = .45f))) {
+        Box(Modifier.fillMaxWidth().weight(1f).background(ShellBlush)) {
             when {
                 state.error != null -> EmptyState("Messages unavailable", state.error!!)
                 state.data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -317,17 +406,18 @@ private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, s
                     items(list, key = { it.id }) { message ->
                         val mine = message.author == account.uid
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                            Surface(color = if (mine) Color(0xFFFAD6EA) else Color.White, shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth(.80f), shadowElevation = 1.dp) {
+                            Surface(color = if (mine) ShellRose else Color.White, shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = if (mine) 16.dp else 4.dp, bottomEnd = if (mine) 4.dp else 16.dp),
+                                modifier = Modifier.widthIn(max = 290.dp), shadowElevation = 1.dp, border = BorderStroke(1.dp, ShellBorder)) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (message.deleted) Text("This message was deleted", color = ShellMuted, fontSize = 13.sp)
                                     else {
                                         message.attachment?.let { Text("$it · viewing not yet available", color = ShellMuted, fontSize = 12.sp) }
                                         if (message.text.isNotBlank()) Text(message.text, color = ShellInk, fontSize = 15.sp, lineHeight = 20.sp)
                                     }
-                                    if (mine && !message.deleted) Text(
-                                        if (message.pending) "Sending…" else if (thread.peerId in message.readBy) "Read" else "Sent",
-                                        Modifier.align(Alignment.End), color = ShellMuted, fontSize = 10.sp)
+                                    Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (message.displayTime.isNotBlank()) Text(message.displayTime, color = ShellMuted, fontSize = 10.sp)
+                                        if (mine && !message.deleted) Text(if (message.pending) "Sending…" else if (thread.peerId in message.readBy) "✓✓" else "✓", color = if (thread.peerId in message.readBy) ShellPink else ShellMuted, fontSize = 12.sp)
+                                    }
                                 }
                             }
                         }
@@ -339,9 +429,9 @@ private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, s
         Surface(color = Color.White, shadowElevation = 3.dp) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
                 OutlinedTextField(input, { input = it.take(2000); error = null }, modifier = Modifier.weight(1f),
-                    placeholder = { Text("Write a message") }, enabled = !sending, maxLines = 4, shape = RoundedCornerShape(20.dp))
+                    placeholder = { Text("Type a message…", color = ShellMuted, fontSize = 14.sp) }, enabled = !sending, maxLines = 4, shape = RoundedCornerShape(24.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = ShellBorder, focusedBorderColor = ShellPink, unfocusedContainerColor = ShellBlush))
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = {
+                IconButton(onClick = {
                     val outgoing = input
                     sending = true; error = null
                     scope.launch {
@@ -350,7 +440,7 @@ private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, s
                         catch (e: Exception) { error = e.message ?: "Message could not be sent." }
                         finally { sending = false }
                     }
-                }, enabled = !sending && input.isNotBlank() && state.error == null && state.data != null && !state.cached) { Text(if (sending) "…" else "Send") }
+                }, enabled = !sending && input.isNotBlank() && state.error == null && state.data != null && !state.cached, modifier = Modifier.size(48.dp).background(if (!sending && input.isNotBlank()) ShellPink else ShellRose, CircleShape).semantics { contentDescription = "Send message" }) { BrandIcon("send", if (input.isNotBlank()) Color.White else ShellPink, Modifier.size(23.dp)) }
             }
         }
     }
@@ -358,69 +448,161 @@ private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, s
 
 @Composable
 private fun CallsPage(uid: String, social: SocialGateway, callingEnabled: Boolean) {
-    val source = remember(uid) { social.calls(uid) }
+    val source = remember(uid, social) { social.calls(uid) }
     val state by source.collectAsState(Remote())
-    var missed by remember { mutableStateOf(false) }
-    val calls = state.data.orEmpty().filter { !missed || it.status == "missed" || it.status == "declined" }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!missed, { missed = false }, label = { Text("All calls") })
-            FilterChip(missed, { missed = true }, label = { Text("Missed") })
+    var filter by remember { mutableStateOf("All Calls") }
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val calls = state.data.orEmpty().filter { call ->
+        val missed = call.status in listOf("missed", "declined")
+        (when (filter) { "Missed" -> missed; "Incoming" -> !call.outgoing; "Outgoing" -> call.outgoing; else -> true }) && call.name.contains(query, ignoreCase = true)
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Calls", color = ShellInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("Your recent call activity", color = ShellMuted, fontSize = 13.sp)
+                }
+                BrandIconButton("search", "Search calls", ShellPink) { searchOpen = !searchOpen; if (!searchOpen) query = "" }
+            }
         }
-        Text(if (callingEnabled) "Start a voice or video call from a direct conversation. This history currently shows existing Jaanify call records." else "Call history from your Jaanify account. Voice and video calling are not enabled in this native build yet.",
-            color = ShellMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+        if (searchOpen) item { SearchBox(query, { query = it.take(100) }, "Search calls") }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("All Calls", "Missed", "Incoming", "Outgoing").forEach { label ->
+                    val active = label == filter
+                    Box(Modifier.weight(1f).height(42.dp).clip(CircleShape).background(if (active) ShellDeep else Color.White).border(1.dp, ShellBorder, CircleShape).clickable { filter = label }, contentAlignment = Alignment.Center) {
+                        Text(label, color = if (active) Color.White else ShellInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+            }
+        }
+        if (state.cached) item { Text("Offline · saved call history", color = ShellMuted, fontSize = 12.sp) }
         when {
-            state.error != null -> EmptyState("Call history unavailable", state.error!!)
-            state.data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            calls.isEmpty() -> EmptyState("No calls", "Your call history will appear here.")
-            else -> LazyColumn {
-                items(calls, key = { it.id }) { call ->
-                    Row(Modifier.fillMaxWidth().background(Color.White).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(call.name); Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(call.name, fontWeight = FontWeight.Bold, color = ShellInk)
-                            Text((if (call.outgoing) "Outgoing" else "Incoming") + " · " +
-                                (if (call.type == "video") "Video" else "Voice") + " · " + call.status.replaceFirstChar { it.uppercase() },
-                                color = if (call.status == "missed") MaterialTheme.colorScheme.error else ShellMuted, fontSize = 13.sp)
+            state.error != null -> item { EmptyState("Call history unavailable", state.error!!) }
+            state.data == null -> item { Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            calls.isEmpty() -> item { EmptyState("No calls", "Your call history will appear here.") }
+            else -> items(calls, key = { it.id }) { call ->
+                val missed = call.status in listOf("missed", "declined")
+                val direction = if (missed) "Missed call" else if (call.outgoing) "Outgoing call" else "Incoming call"
+                BrandCard {
+                    Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(call.name, size = 50); Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(call.name, fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text((if (missed) "× " else if (call.outgoing) "↗ " else "↙ ") + direction + " · " + (if (call.type == "video") "Video" else "Audio"), color = if (missed) Color(0xFFDC2626) else ShellMuted, fontSize = 12.sp)
+                            if (call.displayTime.isNotBlank()) Text(call.displayTime, color = ShellMuted, fontSize = 11.sp)
+                        }
+                        Box(Modifier.size(42.dp).background(ShellBlush, CircleShape), contentAlignment = Alignment.Center) {
+                            BrandIcon(if (call.type == "video") "video" else "phone", ShellPink, Modifier.size(21.dp))
                         }
                     }
-                    HorizontalDivider(color = ShellBlush)
                 }
             }
         }
+        if (callingEnabled) item { Text("Start a new call from a direct conversation.", fontSize = 11.sp, color = ShellMuted, modifier = Modifier.padding(6.dp)) }
     }
 }
 
 @Composable
-private fun PartnerPage(uid: String, social: SocialGateway, onHelp: () -> Unit) {
-    val source = remember(uid) { social.partner(uid) }
-    val state by source.collectAsState(Remote())
-    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Card(colors = CardDefaults.cardColors(containerColor = ShellBlush), shape = RoundedCornerShape(24.dp)) {
-            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("♡", fontSize = 52.sp, color = ShellPink)
-                when {
-                    state.error != null -> { Text("Partner unavailable", fontWeight = FontWeight.Bold); Text(state.error!!) }
-                    state.data == null -> CircularProgressIndicator()
-                    state.data?.connected == true -> {
-                        Text("Your Partner", color = ShellPink, fontWeight = FontWeight.Bold)
-                        Avatar(state.data!!.partnerName)
-                        Text(state.data!!.partnerName, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        if (state.data!!.startDate.isNotBlank()) Text("Together since ${state.data!!.startDate}", color = ShellMuted)
+private fun PartnerPage(account: AccountIdentity, state: Remote<PartnerState>, onHelp: () -> Unit) {
+    var selectedFeature by remember { mutableStateOf<String?>(null) }
+    selectedFeature?.let { feature ->
+        AlertDialog(onDismissRequest = { selectedFeature = null }, title = { Text(feature) },
+            text = { Text("This Couple Space feature is not yet available in the native build.") },
+            confirmButton = { TextButton(onClick = { selectedFeature = null }) { Text("Close") } })
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when {
+            state.error != null -> EmptyState("Partner unavailable", state.error!!)
+            state.data == null -> Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            state.data?.connected == true -> {
+                val partner = state.data!!
+                BrandCard(click = { selectedFeature = "Couple Space" }) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Open Couple Space", color = ShellDeep, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        BrandIcon("next", ShellDeep, Modifier.size(17.dp))
                     }
-                    else -> { Text(if (state.cached) "No connection saved locally" else "Your person, your space", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text("Partner status is synchronized with your existing account.", color = ShellMuted) }
+                }
+                Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xFFBC718F), Color(0xFF82455F), Color(0xFF54213F))))) {
+                    DecorativeHearts()
+                    Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
+                        Text("TOGETHER IS A BEAUTIFUL PLACE", color = Color.White.copy(alpha = .86f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(account.name.orEmpty(), size = 49); Avatar(partner.partnerName, size = 49)
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("You & " + partner.partnerName.split(" ").firstOrNull().orEmpty() + " ♥", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                                Text("Your little world, made together.", color = Color.White.copy(alpha = .9f), fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+                BrandCard {
+                    Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(partner.partnerName, size = 53); Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(partner.partnerName, color = ShellInk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(if (partner.startDate.isBlank()) "Connected partner" else "Connected since " + partner.startDate, color = ShellMuted, fontSize = 12.sp)
+                        }
+                        Box(Modifier.background(ShellRose, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                BrandIcon("heart", ShellPink, Modifier.size(20.dp))
+                                Text("Together", color = ShellDeep, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            else -> BrandCard {
+                Column(Modifier.fillMaxWidth().padding(25.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(76.dp).background(ShellRose, CircleShape), contentAlignment = Alignment.Center) { BrandIcon("heart", ShellPink, Modifier.size(42.dp)) }
+                    Text("Your person, your space", fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 21.sp)
+                    Text("Your relationship, in one beautiful place.", color = ShellMuted, textAlign = TextAlign.Center, fontSize = 13.sp)
+                    Text("No partner connected", color = ShellDeep, fontWeight = FontWeight.Medium)
+                    OutlinedButton(onClick = onHelp) { Text("Partner support") }
                 }
             }
         }
-        Text("Native pairing, invitations and Couple Space are not yet enabled in this build.", color = ShellMuted)
-        OutlinedButton(onClick = onHelp, modifier = Modifier.fillMaxWidth()) { Text("Partner support") }
+        Column {
+            Text("Your Couple Space", fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 20.sp)
+            Text("Little things that make your bond special.", color = ShellMuted, fontSize = 12.sp)
+        }
+        val features = listOf("Important Dates" to "calendar", "About Partner" to "person", "Likes & Dislikes" to "heart", "Our Memories" to "photo", "Wishlist" to "gift", "Our Goals" to "target", "Reminders" to "bell", "Love Notes" to "chat")
+        features.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (title, icon) ->
+                    BrandCard(modifier = Modifier.weight(1f), click = { selectedFeature = title }) {
+                        Column(Modifier.fillMaxWidth().heightIn(min = 111.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(39.dp).background(ShellRose, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { BrandIcon(icon, ShellPink, Modifier.size(22.dp)) }
+                                Spacer(Modifier.weight(1f)); BrandIcon("lock", ShellDeep, Modifier.size(14.dp))
+                            }
+                            Text(title, color = ShellInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("Not yet available", color = ShellDeep, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
+        BrandCard(click = { selectedFeature = "Couple Space Premium" }) {
+            Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellDeep, Color(0xFFF72A91)))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                BrandIcon("heart", Color.White, Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Unlock your Couple Space", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Make more memories with Jaanify Premium.", color = Color.White, fontSize = 11.sp)
+                }
+                BrandIcon("next", Color.White, Modifier.size(18.dp))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 
 @Composable
-private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: SocialGateway, onHelp: (HelpPage) -> Unit) {
+private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: SocialGateway, partner: Remote<PartnerState>, contactCount: Int, onPartner: () -> Unit, onInbox: () -> Unit, onHelp: (HelpPage) -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember(account.uid) { mutableStateOf(account.name.orEmpty()) }
     var username by remember(account.uid) { mutableStateOf("") }
@@ -430,6 +612,8 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     val notifications by social.notifications.collectAsState()
+    var editing by remember { mutableStateOf(false) }
+    var notificationsOpen by remember { mutableStateOf(false) }
     fun load() {
         busy = true; error = null
         scope.launch {
@@ -440,31 +624,89 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
     }
     LaunchedEffect(account.uid) { load() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Avatar(name.ifBlank { "Jaanify" })
-                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(account.email ?: account.phoneNumber.orEmpty(), fontSize = 13.sp, color = ShellMuted)
-                if (loaded) {
+        BrandCard {
+            Box(Modifier.fillMaxWidth().height(145.dp)) {
+                Box(Modifier.fillMaxWidth().height(100.dp).background(Brush.horizontalGradient(listOf(Color(0xFFA9527C), Color(0xFFE997AD), Color(0xFFF8BDAD))))) { DecorativeHearts() }
+                Box(Modifier.align(Alignment.BottomCenter)) { Avatar(name.ifBlank { "Jaanify" }, size = 90) }
+            }
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name.ifBlank { "Your profile" }, fontSize = 23.sp, fontWeight = FontWeight.Bold, color = ShellInk)
+                if (username.isNotBlank()) Text("@$username", color = ShellMuted, fontSize = 14.sp)
+                if (bio.isNotBlank()) Text(bio, color = ShellDeep, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.background(ShellBlush, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp))
+                HorizontalDivider(Modifier.padding(vertical = 7.dp), color = ShellBorder)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        BrandIcon("person", ShellPink, Modifier.size(20.dp)); Text(contactCount.toString(), fontWeight = FontWeight.Bold, color = ShellInk); Text("CHATS", color = ShellMuted, fontSize = 10.sp)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        BrandIcon("heart", ShellPink, Modifier.size(20.dp)); Text(if (partner.data?.connected == true) "Connected" else "Not linked", fontWeight = FontWeight.Bold, fontSize = 13.sp); Text("PARTNER", color = ShellMuted, fontSize = 10.sp)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        BrandIcon("bell", ShellPink, Modifier.size(20.dp)); Text(if (notifications == "Enabled") "On" else "Off", fontWeight = FontWeight.Bold); Text("ALERTS", color = ShellMuted, fontSize = 10.sp)
+                    }
+                }
+                TextButton(onClick = { editing = !editing }, enabled = loaded && !busy) { Text(if (editing) "Close editing" else "Edit profile", color = ShellDeep) }
+                if (editing && loaded) {
                     OutlinedTextField(name, { name = it.take(100) }, label = { Text("Display name") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
                     OutlinedTextField(username, { username = it.take(31) }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
                     OutlinedTextField(bio, { bio = it.take(200) }, label = { Text("About") }, modifier = Modifier.fillMaxWidth(), enabled = !busy, maxLines = 4)
-                    Text("Saving makes your name, username and bio available to signed-in Jaanify members. Your phone and email are not uploaded by this form.", fontSize = 12.sp, color = ShellMuted)
+                    Text("Your name, username and bio are visible to signed-in Jaanify members.", fontSize = 12.sp, color = ShellMuted)
                     Button(onClick = {
                         busy = true; error = null; notice = null
                         scope.launch {
-                            try { social.saveProfile(account.uid, name, username, bio); notice = "Profile saved." }
+                            try { social.saveProfile(account.uid, name, username, bio); notice = "Profile saved."; editing = false }
                             catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message }
                             finally { busy = false }
                         }
-                    }, enabled = !busy && name.trim().length >= 2 && isValidHandle(username), modifier = Modifier.fillMaxWidth()) { Text("Save public profile") }
-                } else if (busy) CircularProgressIndicator()
-                else OutlinedButton(onClick = { load() }) { Text("Retry profile") }
+                    }, enabled = !busy && name.trim().length >= 2 && isValidHandle(username), modifier = Modifier.fillMaxWidth()) { Text("Save profile") }
+                } else if (!loaded && busy) CircularProgressIndicator()
+                else if (!loaded) OutlinedButton(onClick = { load() }) { Text("Retry profile") }
             }
         }
+        BrandCard(click = onPartner) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(partner.data?.partnerName.orEmpty(), size = 46)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("MY PARTNER ♥", color = ShellDeep, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (partner.data?.connected == true) partner.data!!.partnerName else "Open Partner Hub", color = ShellInk, fontWeight = FontWeight.Bold)
+                }
+                BrandIcon("next", ShellMuted, Modifier.size(18.dp))
+            }
+        }
+        BrandCard {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BrandIcon("lock", ShellPink, Modifier.size(19.dp)); Spacer(Modifier.width(6.dp))
+                    Text("Account details", color = ShellInk, fontWeight = FontWeight.Bold)
+                }
+                if (!account.email.isNullOrBlank()) Text(account.email.orEmpty(), color = ShellMuted, fontSize = 13.sp)
+                if (!account.phoneNumber.isNullOrBlank()) Text(account.phoneNumber.orEmpty(), color = ShellMuted, fontSize = 13.sp)
+                Text("Identity verification and premium management are not available in this native build yet.", color = ShellMuted, fontSize = 11.sp)
+            }
+        }
+        BrandCard {
+            Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellDeep, Color(0xFFFC3895)))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                BrandIcon("gift", Color.White, Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Jaanify Premium", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Plan management coming to native app", color = Color.White, fontSize = 11.sp)
+                }
+            }
+        }
+        BrandCard(click = onInbox) { Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+            BrandIcon("bell", ShellPink, Modifier.size(22.dp)); Spacer(Modifier.width(12.dp))
+            Text("Notifications", color = ShellInk, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            BrandIcon("next", ShellMuted, Modifier.size(17.dp))
+        } }
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Notifications", fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth().clickable { notificationsOpen = !notificationsOpen }, verticalAlignment = Alignment.CenterVertically) {
+                    BrandIcon("settings", ShellPink, Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
+                    Text("Notification settings", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    BrandIcon(if (notificationsOpen) "up" else "down", ShellMuted, Modifier.size(18.dp))
+                }
+                if (notificationsOpen) {
                 Text(notifications, color = ShellMuted, fontSize = 13.sp)
                 if (notifications == "Enabled" || notifications.startsWith("Could not unregister")) OutlinedButton(onClick = {
                     scope.launch {
@@ -474,6 +716,7 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
                 else Button(onClick = { social.enableNotifications() },
                     enabled = !notifications.contains("…"), modifier = Modifier.fillMaxWidth()) { Text("Enable alerts") }
                 OutlinedButton(onClick = social::openNotificationSettings, modifier = Modifier.fillMaxWidth()) { Text("Device notification settings") }
+                }
             }
         }
         Text("Help & Policies", color = ShellInk, fontWeight = FontWeight.Bold)
@@ -487,7 +730,7 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
                 catch (e: Exception) { error = e.message ?: "Could not sign out." }
                 finally { busy = false }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Log Out", color = ShellDeep) }
     }
 }
 
@@ -522,6 +765,88 @@ private fun NotificationInboxPage(social: SocialGateway, onBack: () -> Unit) {
                         Text("›", color = ShellPink, fontSize = 22.sp)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrandCard(modifier: Modifier = Modifier, click: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = modifier.fillMaxWidth().then(if (click != null) Modifier.clickable(role = Role.Button) { click() } else Modifier),
+        shape = RoundedCornerShape(17.dp), color = Color.White, border = BorderStroke(1.dp, ShellBorder), shadowElevation = 1.dp) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun SearchBox(value: String, change: (String) -> Unit, hint: String) {
+    BrandCard {
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            BrandIcon("search", ShellMuted, Modifier.size(19.dp)); Spacer(Modifier.width(9.dp))
+            BasicTextField(value, change, Modifier.weight(1f), singleLine = true,
+                textStyle = TextStyle(color = ShellInk, fontSize = 14.sp), cursorBrush = SolidColor(ShellPink),
+                decorationBox = { inner ->
+                    Box { if (value.isEmpty()) Text(hint, fontSize = 14.sp, color = Color(0xFF9CA3AF)); inner() }
+                })
+        }
+    }
+}
+
+@Composable
+private fun SmallAction(label: String, icon: String, active: Boolean, click: () -> Unit) {
+    Row(Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (active) ShellRose else Color.White)
+        .border(1.dp, ShellBorder, RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = click)
+        .padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        BrandIcon(icon, ShellDeep, Modifier.size(15.dp)); Text(label, color = ShellInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun BrandIconButton(name: String, description: String, tint: Color = ShellInk, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp).semantics { contentDescription = description }) {
+        BrandIcon(name, if (enabled) tint else ShellMuted.copy(alpha = .4f), Modifier.size(23.dp))
+    }
+}
+
+@Composable
+private fun DecorativeHearts() {
+    Box(Modifier.fillMaxSize()) {
+        Text("♥", fontSize = 94.sp, color = Color.White.copy(alpha = .12f), modifier = Modifier.align(Alignment.TopEnd).padding(end = 15.dp))
+        Text("♥", fontSize = 55.sp, color = Color.White.copy(alpha = .12f), modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
+    }
+}
+
+@Composable
+private fun BrandIcon(name: String, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) {
+            val stroke = Stroke(width = 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(tint, Offset(x, y), Offset(x2, y2), strokeWidth = 1.8f, cap = StrokeCap.Round)
+            fun circle(x: Float, y: Float, r: Float) = drawCircle(tint, r, Offset(x,y), style = stroke)
+            fun path(body: Path.() -> Unit) = drawPath(Path().apply(body), tint, style = stroke)
+            fun rect(x: Float, y: Float, w: Float, h: Float) = drawRoundRect(tint, Offset(x,y), Size(w,h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f,2f), style = stroke)
+            when(name) {
+                "chat" -> path { moveTo(21f,11.5f); cubicTo(21f,17f,16.5f,21f,11f,21f); lineTo(3f,22f); lineTo(4.8f,16f); cubicTo(0f,7f,6f,2f,12f,2f); cubicTo(18f,2f,21f,6f,21f,11.5f); close() }
+                "heart" -> path { moveTo(12f,20.5f); cubicTo(10f,19f,2f,13f,2f,8f); cubicTo(2f,2f,9f,1f,12f,7f); cubicTo(15f,1f,22f,2f,22f,8f); cubicTo(22f,13f,14f,19f,12f,20.5f); close() }
+                "person" -> { circle(12f,7f,4f); path { moveTo(4f,22f); lineTo(4f,19f); cubicTo(4f,12f,20f,12f,20f,19f); lineTo(20f,22f) } }
+                "phone" -> path { moveTo(5f,3f); lineTo(8f,3f); lineTo(10f,9f); lineTo(7.5f,11f); cubicTo(9f,14f,11f,16f,14f,17f); lineTo(16f,14f); lineTo(21f,16f); lineTo(21f,20f); cubicTo(21f,23f,13f,22f,7f,16f); cubicTo(1f,10f,0f,3f,5f,3f); close() }
+                "video" -> { rect(2f,5f,14f,14f); path { moveTo(16f,9f); lineTo(22f,6f); lineTo(22f,18f); lineTo(16f,15f) } }
+                "bell" -> { path { moveTo(4f,17f); cubicTo(7f,14f,6f,12f,6f,8f); cubicTo(6f,0f,18f,0f,18f,8f); cubicTo(18f,12f,17f,14f,20f,17f); close() }; path { moveTo(10f,21f); quadraticTo(12f,23f,14f,21f) } }
+                "search" -> { circle(10f,10f,6.5f); line(15f,15f,21f,21f) }
+                "lock" -> { rect(5f,10f,14f,11f); path { moveTo(8f,10f); lineTo(8f,7f); cubicTo(8f,1f,16f,1f,16f,7f); lineTo(16f,10f) }; line(12f,14f,12f,17f) }
+                "archive" -> { rect(4f,8f,16f,13f); rect(2f,3f,20f,5f); line(10f,12f,14f,12f) }
+                "calendar" -> { rect(3f,5f,18f,16f); line(7f,2f,7f,7f); line(17f,2f,17f,7f); line(3f,10f,21f,10f) }
+                "photo" -> { rect(3f,3f,18f,18f); circle(8f,8f,2f); path { moveTo(3f,19f); lineTo(11f,12f); lineTo(15f,16f); lineTo(18f,13f); lineTo(21f,16f) } }
+                "gift" -> { rect(4f,10f,16f,12f); rect(2f,6f,20f,4f); line(12f,6f,12f,22f); path { moveTo(12f,6f); cubicTo(3f,7f,3f,-1f,8f,2f); lineTo(12f,6f); cubicTo(17f,-3f,22f,7f,12f,6f) } }
+                "target" -> { circle(12f,12f,10f); circle(12f,12f,6f); circle(12f,12f,2f) }
+                "settings" -> { circle(12f,12f,4f); path { moveTo(10f,2f); lineTo(14f,2f); lineTo(15f,5f); lineTo(18f,6f); lineTo(21f,5f); lineTo(23f,9f); lineTo(20f,11f); lineTo(20f,13f); lineTo(23f,15f); lineTo(21f,19f); lineTo(18f,18f); lineTo(15f,19f); lineTo(14f,22f); lineTo(10f,22f); lineTo(9f,19f); lineTo(6f,18f); lineTo(3f,19f); lineTo(1f,15f); lineTo(4f,13f); lineTo(4f,11f); lineTo(1f,9f); lineTo(3f,5f); lineTo(6f,6f); lineTo(9f,5f); close() } }
+                "send" -> path { moveTo(2f,3f); lineTo(22f,12f); lineTo(2f,21f); lineTo(5f,12f); lineTo(2f,3f); moveTo(5f,12f); lineTo(16f,12f) }
+                "plus" -> { line(12f,4f,12f,20f); line(4f,12f,20f,12f) }
+                "back" -> { line(19f,12f,5f,12f); line(5f,12f,11f,6f); line(5f,12f,11f,18f) }
+                "next" -> { line(9f,5f,16f,12f); line(16f,12f,9f,19f) }
+                "up" -> { line(5f,15f,12f,8f); line(12f,8f,19f,15f) }
+                "down" -> { line(5f,9f,12f,16f); line(12f,16f,19f,9f) }
+                else -> circle(12f,12f,8f)
             }
         }
     }
