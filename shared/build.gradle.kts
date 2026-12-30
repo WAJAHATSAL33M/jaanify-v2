@@ -19,6 +19,7 @@ kotlin {
             api(compose.foundation)
             api(compose.material3)
             api(compose.ui)
+            implementation("org.jetbrains.compose.ui:ui-backhandler:1.9.3")
             implementation(compose.components.resources)
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }

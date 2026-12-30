@@ -19,6 +19,9 @@ import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.FieldValue
 import com.jaanify.shared.auth.AccountIdentity
 import com.jaanify.shared.auth.AuthFailure
 import com.jaanify.shared.auth.AuthGateway
@@ -179,6 +182,37 @@ class AndroidFirebaseAuthGateway(
         val user = auth.currentUser ?: throw AuthFailure("Sign in first.")
         user.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(name).build()).await()
         publish(auth.currentUser)
+    }
+
+    override suspend fun submitSupportTicket(category: String, subject: String, message: String): String {
+        val user = auth.currentUser ?: throw AuthFailure("Sign in to send a support request.")
+        val trimmedSubject = subject.trim()
+        val trimmedMessage = message.trim()
+        if (category !in setOf("Account", "Pairing", "Privacy", "Bug", "Feedback") ||
+            trimmedSubject.length !in 1..140 || trimmedMessage.length !in 1..2000) {
+            throw AuthFailure("Choose a category and enter a valid subject and message.")
+        }
+        return try {
+            FirebaseFirestore.getInstance().collection("supportTickets").add(
+                mapOf(
+                    "author" to user.uid,
+                    "category" to category,
+                    "subject" to trimmedSubject,
+                    "message" to trimmedMessage,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await().id
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            throw AuthFailure(when (e.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Support request was not accepted. Check your account and Firebase permissions."
+                FirebaseFirestoreException.Code.UNAVAILABLE -> "Support service is unavailable. Check your connection and try again."
+                else -> "Could not submit the support request. Please try again."
+            })
+        } catch (_: Exception) {
+            throw AuthFailure("Could not submit the support request. Please try again.")
+        }
     }
 
     override suspend fun signOut() {

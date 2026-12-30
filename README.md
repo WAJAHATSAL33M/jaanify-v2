@@ -8,7 +8,7 @@ A native rewrite of the existing Jaanify application using Kotlin Multiplatform 
 - Phone number entry, country selection, email login / signup / reset modes, password visibility and local input validation.
 - Android uses Firebase Authentication for email sign-in/sign-up, password reset, phone OTP, Google Credential Manager, and restored sessions. Signed-in users see a minimal account screen with name completion and sign-out until the partner screens are implemented.
 - Without a local Firebase config, Android debug builds open the sign-in interface but authentication is disabled; iOS authentication is not connected yet.
-- Original public terms, privacy, payment and delete-account pages remain accessible.
+- Terms, Privacy, Payment Policy, Support and Delete Account open as native Compose screens before and after sign-in. The full original legal PDFs are bundled as extracted text with no website navigation. Payment policy is information only until native billing is implemented.
 - Android application ID: `com.jaanify.app`. iOS bundle ID proposed as `com.jaanify.app`; verify before App Store registration.
 - Android min SDK 27, compile/target SDK 36. iOS minimum 15.0.
 - Kotlin 2.2.21 / Compose Multiplatform 1.9.3 / AGP 8.11.1 / Gradle 8.13 / JDK 17.
@@ -56,6 +56,10 @@ If a sideloaded or streamed test device fails with `Invalid app info in play_int
 ```
 
 This flag is opt-in and only applies to debug builds. It does not disable app verification, does not fake SMS, and does not change production behavior. For a normal debug build, omit the property (or set it to false). The `JaanifyAuth` Logcat tag reports the active project and verification mode in debug builds only; no credentials or tokens are logged. Ensure the debug SHA-1 is registered and the reCAPTCHA auth domain is compatible with the API key's restrictions. Use fictional phone numbers configured in Firebase before sending real test SMS.
+
+### Native support and account deletion requests
+
+Android authenticated users can submit support tickets to the existing Jaanify backend (`supportTickets`, documented in the original repository's Firestore rules). The app waits for Firebase to accept the write and provides a reference. Signed-out users can read policies and copy the official support email, but cannot submit unauthenticated tickets. Account deletion requests use the Account category and subject "Account deletion request"; support must review and complete data removal. The app deliberately does not perform a partial or irreversible client-side deletion of production records. Verify that administrators monitor these requests and complete the documented retention/deletion process before releasing. Existing rules must permit the documented ticket fields; no production rules or data are changed by this repository update. Verify the original legal policies accurately describe the native release's actual behavior, especially messaging, billing, retention and deletion, before store publication.
 
 ### iOS (macOS required)
 

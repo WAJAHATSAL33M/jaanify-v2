@@ -22,6 +22,7 @@ interface AuthGateway {
     suspend fun verifyPhoneCode(code: String)
     fun cancelPhone()
     suspend fun updateName(name: String)
+    suspend fun submitSupportTicket(category: String, subject: String, message: String): String
     suspend fun signOut()
 }
 

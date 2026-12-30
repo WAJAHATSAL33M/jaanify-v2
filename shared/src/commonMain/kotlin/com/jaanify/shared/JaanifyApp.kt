@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +58,7 @@ private val FieldShape = RoundedCornerShape(12.dp)
 fun JaanifyApp(authGateway: AuthGateway? = null) {
     var opening by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf<HelpPage?>(null) }
     val accountSession = authGateway?.session?.collectAsState()?.value ?: AuthSession(ready = true)
     LaunchedEffect(Unit) {
         delay(700)
@@ -69,8 +69,9 @@ fun JaanifyApp(authGateway: AuthGateway? = null) {
             val account = accountSession.account
             when {
                 opening || !accountSession.ready -> SplashScreen()
-                account != null && !busy && authGateway != null -> AccountScreen(authGateway, account)
-                else -> AuthScreen(authGateway, busy) { busy = it }
+                page != null -> NativeHelpScreen(page!!, authGateway, account, onNavigate = { page = it }, onBack = { page = null })
+                account != null && !busy && authGateway != null -> AccountScreen(authGateway, account) { page = it }
+                else -> AuthScreen(authGateway, busy, { busy = it }) { page = it }
             }
         }
     }
@@ -118,7 +119,7 @@ private fun SplashScreen() {
 }
 
 @Composable
-private fun AuthScreen(gateway: AuthGateway?, busy: Boolean, onBusyChange: (Boolean) -> Unit) {
+private fun AuthScreen(gateway: AuthGateway?, busy: Boolean, onBusyChange: (Boolean) -> Unit, onOpenPage: (HelpPage) -> Unit) {
     var phoneMethod by remember { mutableStateOf(true) }
     var country by remember { mutableStateOf(DialCountries.first()) }
     var number by remember { mutableStateOf("") }
@@ -128,8 +129,6 @@ private fun AuthScreen(gateway: AuthGateway?, busy: Boolean, onBusyChange: (Bool
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var support by remember { mutableStateOf(false) }
-    val uri = LocalUriHandler.current
     var notice by remember { mutableStateOf<String?>(null) }
     var otpNumber by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }
@@ -295,28 +294,16 @@ private fun AuthScreen(gateway: AuthGateway?, busy: Boolean, onBusyChange: (Bool
                 color = Color(0xFF9CA3AF), fontSize = 11.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 18.dp))
             Spacer(Modifier.height(6.dp))
-            FooterLinks(listOf("Terms" to "/terms-of-service", "Privacy Policy" to "/privacy-policy", "Payment Policy" to "/payment-policy")) { path ->
-                runCatching { uri.openUri("https://untitled-2856.ai.studio$path") }.onFailure { message = "Could not open the page." }
-            }
-            FooterLinks(listOf("Delete Account" to "/delete-account", "Support" to "support")) { path ->
-                if (path == "support") support = true
-                else runCatching { uri.openUri("https://untitled-2856.ai.studio$path") }.onFailure { message = "Could not open the page." }
+            HelpLinks(enabled = !busy) {
+                gateway?.cancelPhone()
+                onOpenPage(it)
             }
         }
     }
-    if (support) AlertDialog(
-        onDismissRequest = { support = false }, title = { Text("Support") },
-        text = { Text("Open the existing Jaanify application for account assistance.") },
-        confirmButton = { TextButton(onClick = {
-            support = false
-            runCatching { uri.openUri("https://untitled-2856.ai.studio/") }
-        }) { Text("Open Jaanify") } },
-        dismissButton = { TextButton(onClick = { support = false }) { Text("Close") } }
-    )
 }
 
 @Composable
-private fun AccountScreen(gateway: AuthGateway, account: AccountIdentity) {
+private fun AccountScreen(gateway: AuthGateway, account: AccountIdentity, onOpenPage: (HelpPage) -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember(account.uid) { mutableStateOf(account.name.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
@@ -350,6 +337,7 @@ private fun AccountScreen(gateway: AuthGateway, account: AccountIdentity) {
             Text("You are signed in.", color = Muted, fontSize = 14.sp)
         }
         error?.let { StatusMessage(it) }
+        HelpLinks(!busy, onOpenPage)
         TextButton(enabled = !busy, onClick = {
             busy = true
             scope.launch {
@@ -462,12 +450,19 @@ private fun StatusMessage(message: String) {
 }
 
 @Composable
-private fun FooterLinks(items: List<Pair<String, String>>, click: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        items.forEachIndexed { index, item ->
-            if (index != 0) Text("·", color = Muted, fontSize = 11.sp)
-            Text(item.first, fontSize = 11.sp, color = Muted,
-                modifier = Modifier.clickable(role = Role.Button) { click(item.second) }.padding(vertical = 6.dp))
+private fun HelpLinks(enabled: Boolean, onOpenPage: (HelpPage) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        listOf(
+            listOf("Terms" to HelpPage.Terms, "Privacy Policy" to HelpPage.Privacy, "Payment Policy" to HelpPage.Payment),
+            listOf("Delete Account" to HelpPage.DeleteAccount, "Support" to HelpPage.Support)
+        ).forEach { links ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                links.forEachIndexed { index, item ->
+                    if (index != 0) Text("·", color = Muted, fontSize = 11.sp)
+                    Text(item.first, fontSize = 11.sp, color = if (enabled) Pink else Muted,
+                        modifier = Modifier.clickable(enabled = enabled, role = Role.Button) { onOpenPage(item.second) }.padding(vertical = 10.dp))
+                }
+            }
         }
     }
 }
