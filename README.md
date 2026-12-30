@@ -36,6 +36,17 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`. This is a development build on
 
 Android uses the Google Services Gradle plugin 4.6.0 and Firebase BoM 34.19.0 with Firebase Auth 24.2.0 (pinned while using Kotlin 2.2.21; BoM 35.x introduces Kotlin 2.4 metadata and requires a coordinated toolchain upgrade). Analytics is not enabled in this phase. Do not upload service-account credentials, change production rules, or migrate production account data without a separate plan.
 
+### Dedicated local debug signing key (optional)
+
+For a workstation that needs its own Firebase OAuth fingerprint, create a separate debug keystore outside the repository:
+
+```powershell
+keytool -genkeypair -v -keystore "$env:USERPROFILE\.android\jaanify-v2-debug.jks" -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Jaanify Debug,O=Jaanify,C=PK"
+.\gradlew.bat :app:signingReport
+```
+
+The Android module automatically uses this file for **debug** builds when present; otherwise it uses the standard Android debug keystore. Verify the Store path and both SHA fingerprints in the debug signing report. Register those fingerprints in the Firebase project selected by your local `app/google-services.json`, then download its updated config and rebuild. Do not generate or replace the production release/upload key. An already installed app signed by a different key cannot be updated by this debug APK; use a dedicated test device or remove the old test installation only after confirming that its local data is disposable.
+
 ### iOS (macOS required)
 
 Use a Mac with Xcode 26.0 and JDK 17. Install XcodeGen from its official distribution (for example, `brew install xcodegen`), then from the repository root:

@@ -22,6 +22,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Optional workstation-specific key for Firebase testing. CI and other
+    // developers retain the standard Android debug key if it is absent.
+    val dedicatedDebugKey = file("${System.getProperty("user.home")}/.android/jaanify-v2-debug.jks")
+    if (dedicatedDebugKey.isFile) {
+        signingConfigs.getByName("debug").apply {
+            storeFile = dedicatedDebugKey
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
     buildFeatures { compose = true }
 }
 kotlin { jvmToolchain(17) }
