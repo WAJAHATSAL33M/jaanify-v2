@@ -19,4 +19,5 @@ jobs:
         with:
           node-version: '22'
       - run: node --check index.js
-      - run: node --test call-policy.test.js
+      - run: node --check push-notifications.js
+      - run: npm test

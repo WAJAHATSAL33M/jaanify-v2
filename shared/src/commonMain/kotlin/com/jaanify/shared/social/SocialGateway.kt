@@ -18,6 +18,7 @@ data class RecentCall(val id: String, val name: String, val type: String, val st
 data class PartnerState(val connected: Boolean = false, val partnerName: String = "", val startDate: String = "")
 data class PublicProfile(val name: String = "", val username: String = "", val bio: String = "")
 data class NotificationRoute(val kind: String, val id: String? = null)
+data class NativeAlert(val id: String, val kind: String, val routeId: String?, val receivedAt: Long, val read: Boolean)
 
 interface SocialGateway {
     fun threads(uid: String): Flow<Remote<List<DirectThread>>>
@@ -34,6 +35,10 @@ interface SocialGateway {
     fun enableNotifications()
     suspend fun disableNotifications()
     val notificationRoute: StateFlow<NotificationRoute?>
+    val notificationInbox: StateFlow<List<NativeAlert>>
+    fun openNotificationSettings()
+    fun openAlert(alert: NativeAlert)
+    fun clearAlertInbox()
     fun consumeNotification()
 }
 

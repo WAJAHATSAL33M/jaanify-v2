@@ -53,6 +53,8 @@ internal fun NativeDashboard(
     val scope = rememberCoroutineScope()
     var tab by remember(account.uid) { mutableStateOf(HomeTab.Chats) }
     var selected by remember(account.uid) { mutableStateOf<DirectThread?>(null) }
+    var inboxOpen by remember(account.uid) { mutableStateOf(false) }
+    val alerts by social.notificationInbox.collectAsState()
     var directory by remember(account.uid) { mutableStateOf(false) }
     var notice by remember(account.uid) { mutableStateOf<String?>(null) }
     val threadFlow = remember(account.uid, social) { social.threads(account.uid) }
@@ -75,19 +77,22 @@ internal fun NativeDashboard(
                 if (threads.data == null && threads.error == null) return@LaunchedEffect
                 val target = threads.data?.firstOrNull { it.id == r.id && !it.protected }
                 tab = HomeTab.Chats
+                inboxOpen = false
                 directory = false
                 selected = target
                 if (target == null) notice = "That conversation is unavailable or protected."
             }
-            "incoming_call" -> { tab = HomeTab.Calls; selected = null; directory = false }
-            "partner_chat", "notifications" -> { tab = HomeTab.Partner; selected = null; directory = false }
+            "incoming_call" -> { tab = HomeTab.Calls; selected = null; directory = false; inboxOpen = false }
+            "partner_chat" -> { tab = HomeTab.Partner; selected = null; directory = false; inboxOpen = false }
+            "notifications" -> { selected = null; directory = false; inboxOpen = true }
         }
         social.consumeNotification()
     }
-    BackHandler(enabled = selected != null || directory || tab != HomeTab.Chats) {
+    BackHandler(enabled = selected != null || directory || inboxOpen || tab != HomeTab.Chats) {
         when {
             selected != null -> selected = null
             directory -> directory = false
+            inboxOpen -> inboxOpen = false
             else -> tab = HomeTab.Chats
         }
     }
@@ -95,6 +100,7 @@ internal fun NativeDashboard(
         val current = selected
         when {
             current != null -> ConversationScreen(account, current, social, onStartCall, onBack = { selected = null })
+            inboxOpen -> NotificationInboxPage(social, onBack = { inboxOpen = false })
             directory -> DirectoryScreen(account, social, onBack = { directory = false }, onOpen = {
                 directory = false; selected = it
             })
@@ -107,6 +113,7 @@ internal fun NativeDashboard(
                         Spacer(Modifier.width(9.dp))
                         Text(if (tab == HomeTab.Chats) "Jaanify" else tab.title, color = ShellPink,
                             fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { inboxOpen = true }) { Text(if (alerts.any { !it.read }) "Alerts •" else "Alerts") }
                         if (tab == HomeTab.Chats) TextButton(onClick = { directory = true }) { Text("+ New chat") }
                     }
                 }
@@ -466,6 +473,7 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
                 }, modifier = Modifier.fillMaxWidth()) { Text("Disable alerts") }
                 else Button(onClick = { social.enableNotifications() },
                     enabled = !notifications.contains("…"), modifier = Modifier.fillMaxWidth()) { Text("Enable alerts") }
+                OutlinedButton(onClick = social::openNotificationSettings, modifier = Modifier.fillMaxWidth()) { Text("Device notification settings") }
             }
         }
         Text("Help & Policies", color = ShellInk, fontWeight = FontWeight.Bold)
@@ -480,5 +488,41 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
+    }
+}
+
+@Composable
+private fun NotificationInboxPage(social: SocialGateway, onBack: () -> Unit) {
+    val alerts by social.notificationInbox.collectAsState()
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Notifications", onBack)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Received on this device", color = ShellMuted, modifier = Modifier.weight(1f), fontSize = 13.sp)
+            TextButton(onClick = social::clearAlertInbox, enabled = alerts.isNotEmpty()) { Text("Clear") }
+        }
+        if (alerts.isEmpty()) EmptyState("No notifications", "New device alerts will appear here when received.")
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(alerts, key = { it.id }) { alert ->
+                val title = when (alert.kind) {
+                    "direct_chat" -> "New message"
+                    "group_chat" -> "New group message"
+                    "partner_chat" -> "New partner message"
+                    "partner_invite" -> "Partner invitation"
+                    "partner_activity" -> "Partner activity"
+                    "native_call" -> "Incoming call"
+                    else -> "Jaanify alert"
+                }
+                Surface(color = if (alert.read) Color.White else ShellBlush, shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { social.openAlert(alert) }) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, fontWeight = if (alert.read) FontWeight.Medium else FontWeight.Bold, color = ShellInk)
+                            Text(if (alert.read) "Opened" else "New", fontSize = 12.sp, color = ShellMuted)
+                        }
+                        Text("›", color = ShellPink, fontSize = 22.sp)
+                    }
+                }
+            }
+        }
     }
 }

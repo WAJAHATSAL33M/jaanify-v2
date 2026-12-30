@@ -59,6 +59,10 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         calls?.visible(true)
     }
+    override fun onResume() {
+        super.onResume()
+        push?.refreshPermissionAndRegistration()
+    }
     override fun onStop() {
         calls?.visible(false)
         super.onStop()

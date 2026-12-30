@@ -13,6 +13,7 @@ if (firebaseConfigPresent) apply(plugin = "com.google.gms.google-services")
 val forceRecaptchaForDebug = providers.gradleProperty("jaanifyForceRecaptcha")
     .map { it.equals("true", ignoreCase = true) }.orElse(false)
 
+val debugSecurePush = providers.gradleProperty("jaanifySecurePush").map { it.equals("true", ignoreCase = true) }.orElse(false)
 val debugNativeCalls = providers.gradleProperty("jaanifyNativeCalls").map { it.equals("true", ignoreCase = true) }.orElse(false)
 val debugAppCheck = providers.gradleProperty("jaanifyDebugAppCheck")
     .map { it.equals("true", ignoreCase = true) }.orElse(false)
@@ -44,6 +45,7 @@ android {
         buildConfigField("boolean", "FORCE_RECAPTCHA_FOR_TESTING", "false")
         buildConfigField("boolean", "DEBUG_APP_CHECK", "false")
         buildConfigField("boolean", "NATIVE_CALLS_ENABLED", "false")
+        buildConfigField("boolean", "NATIVE_SECURE_PUSH", "false")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -76,6 +78,7 @@ android {
             buildConfigField("boolean", "FORCE_RECAPTCHA_FOR_TESTING", forceRecaptchaForDebug.get().toString())
             buildConfigField("boolean", "DEBUG_APP_CHECK", debugAppCheck.get().toString())
             buildConfigField("boolean", "NATIVE_CALLS_ENABLED", debugNativeCalls.get().toString())
+            buildConfigField("boolean", "NATIVE_SECURE_PUSH", debugSecurePush.get().toString())
         }
     }
     buildFeatures {

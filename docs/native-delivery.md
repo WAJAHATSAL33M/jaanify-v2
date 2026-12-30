@@ -29,3 +29,6 @@ The separate `backend/agora/` module contains authenticated callable session man
 
 ## Android Agora internal testing milestone
 The opt-in debug calling client uses native Agora RTC and Compose screens, authenticated callable signaling, permissions, token renewal, and incoming data-only notification routing. Build with `-PjaanifyNativeCalls=true` and a configured staging Firebase/App Check setup. See backend/agora/README.md. Foreground-only media; no auto-answer, full-screen lock-screen intent or background microphone/camera. WebRTC legacy clients, native call history synchronization, iOS and production deployment are still separate release gates.
+
+## Native push staging milestone
+See backend/agora/README.md for the secure native FCM migration, staging deploy, Android notification permission, categories, privacy, local inbox and two-device delivery verification. Use -PjaanifySecurePush=true only after the staging callable registration and triggers are deployed. Production rollout, durable delivery/history, reminders, ongoing background calls and iOS APNs remain release gates.

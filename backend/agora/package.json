@@ -6,7 +6,7 @@
     "node": "22"
   },
   "scripts": {
-    "test": "node --test call-policy.test.js"
+    "test": "node --test call-policy.test.js push-policy.test.js"
   },
   "dependencies": {
     "agora-token": "2.0.5",

@@ -41,6 +41,10 @@ class AndroidSocialGateway(
 ) : SocialGateway {
     override val notifications: StateFlow<String> = push.status
     override val notificationRoute: StateFlow<NotificationRoute?> = push.route
+    override val notificationInbox: StateFlow<List<NativeAlert>> = push.inbox
+    override fun openNotificationSettings() = push.openSettings()
+    override fun openAlert(alert: NativeAlert) = push.openAlert(alert)
+    override fun clearAlertInbox() = push.clearInbox()
     override fun enableNotifications() = push.enable()
     override suspend fun disableNotifications() = push.disable()
     override fun consumeNotification() = push.consumeRoute()

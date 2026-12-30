@@ -14,11 +14,7 @@ import androidx.core.app.NotificationCompat
 internal object CallAlerts {
     private const val CHANNEL = "jaanify_native_calls"
     private fun notificationId(id: String) = ("native_call:" + id).hashCode()
-    @SuppressLint("MissingPermission")
-    fun show(context: Context, callId: String, ringUntil: Long) {
-        if (!PushDevice.allowed(context) || !callId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) return
-        val remaining = (ringUntil - System.currentTimeMillis()).coerceAtMost(45_000)
-        if (remaining <= 0) return
+    fun channel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(CHANNEL, "Incoming calls", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Incoming Jaanify call alerts"
@@ -28,9 +24,20 @@ internal object CallAlerts {
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
         }
         manager.createNotificationChannel(channel)
+    }
+    @SuppressLint("MissingPermission")
+    fun show(context: Context, callId: String, ringUntil: Long) {
+        val uid = PushDevice.currentOptIn(context) ?: return
+        if (!PushDevice.allowed(context) || !callId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) return
+        val remaining = (ringUntil - System.currentTimeMillis()).coerceAtMost(45_000)
+        if (remaining <= 0) return
+        channel(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("nativeCallId", callId)
+            .putExtra("target", NativeNotifications.target("native_call", null).toString())
+            .putExtra("recipientUid", uid).putExtra("eventId", "call_" + callId)
         val pending = PendingIntent.getActivity(context, notificationId(callId), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         // This intentionally doesn't auto-accept or start capture from a background service.

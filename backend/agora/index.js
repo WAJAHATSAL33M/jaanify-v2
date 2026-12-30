@@ -5,12 +5,14 @@ const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
-const { getMessaging } = require("firebase-admin/messaging");
+
 const { defineSecret, defineString } = require("firebase-functions/params");
 const { RtcTokenBuilder, RtcRole } = require("agora-token");
 const policy = require("./call-policy");
 
 initializeApp();
+const push = require("./push-notifications");
+for (const [name, handler] of Object.entries(push)) if (name !== "sendNativeCallPush") exports[name] = handler;
 const db = getFirestore();
 const agoraAppId = defineString("AGORA_APP_ID", { default: "212bb60686204cd597909b44cdb3b8d6" });
 const certificate = defineSecret("AGORA_APP_CERTIFICATE");
@@ -146,10 +148,5 @@ exports.nativeCurrentCall = onCall(options, async request => {
 exports.nativeCallRingingPush = onDocumentCreated({ document: "nativeCallSessions/{callId}", region: "us-central1" }, async event => {
   const call = event.data?.data();
   if (!call || call.status !== "ringing" || !policy.validId(call.calleeUid) || Date.now() >= call.ringUntil) return;
-  const devices = await db.collection("pushTokens").doc(call.calleeUid).collection("devices").limit(50).get();
-  const tokens = [...new Set(devices.docs.map(d => d.data()).filter(d => d.platform === "android" && typeof d.token === "string" && d.token.length > 0).map(d => d.token))];
-  if (!tokens.length) return;
-  const ttl = Math.max(0, call.ringUntil - Date.now());
-  if (ttl < 1000) return;
-  await getMessaging().sendEachForMulticast({ tokens, data: { nativeCallId: event.params.callId, kind: "native_call", recipientUid: call.calleeUid, ringUntil: String(call.ringUntil) }, android: { priority: "high", ttl } });
+  await push.sendNativeCallPush(call.calleeUid, event.params.callId, call.ringUntil);
 });

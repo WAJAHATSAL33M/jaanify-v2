@@ -18,7 +18,10 @@ class JaanifyMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         if (PushDevice.currentOptIn(this) != uid || PushDevice.cleanupPending(this) || !PushDevice.allowed(this)) return
-        runCatching { Tasks.await(PushDevice.ref(this, uid).set(PushDevice.payload(token)), 10, TimeUnit.SECONDS) }
+        runCatching {
+            Tasks.await(PushDevice.registration(this, uid, token), 10, TimeUnit.SECONDS)
+            if (PushDevice.currentOptIn(this) == uid && !PushDevice.cleanupPending(this)) PushDevice.synced(this)
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -29,13 +32,26 @@ class JaanifyMessagingService : FirebaseMessagingService() {
             if (BuildConfig.NATIVE_CALLS_ENABLED && message.data["recipientUid"] == uid) {
                 val id = message.data["nativeCallId"] ?: return
                 val until = message.data["ringUntil"]?.toLongOrNull() ?: return
-                CallAlerts.show(this, id, until)
+                if (until > System.currentTimeMillis() && PushInbox.record(this, uid, "call_" + id, "native_call", null) != null)
+                    CallAlerts.show(this, id, until)
             }
             return
         }
+        if (message.data["protocol"] == "native_alert_v1") {
+            if (message.data["recipientUid"] != uid) return
+            val created = message.data["createdAt"]?.toLongOrNull() ?: return
+            val age = System.currentTimeMillis() - created
+            if (age !in -300_000L..86_400_000L) return
+            val alert = PushInbox.record(this, uid, message.data["eventId"] ?: return,
+                message.data["kind"] ?: return, message.data["routeId"]) ?: return
+            NativeNotifications.show(this, uid, alert)
+            return
+        }
+        if (PushDevice.secure(this)) return
         PushDevice.channel(this)
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         message.data["target"]?.let { intent.putExtra("target", it) }
+        intent.putExtra("recipientUid", uid)
         val requestCode = (message.messageId ?: System.nanoTime().toString()).hashCode()
         val pending = PendingIntent.getActivity(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         // Do not expose private message text on the lock screen or in app-generated foreground notifications.
