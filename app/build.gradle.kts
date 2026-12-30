@@ -1,3 +1,7 @@
+import groovy.json.JsonSlurper
+import java.security.KeyStore
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -9,6 +13,23 @@ if (firebaseConfigPresent) apply(plugin = "com.google.gms.google-services")
 val forceRecaptchaForDebug = providers.gradleProperty("jaanifyForceRecaptcha")
     .map { it.equals("true", ignoreCase = true) }.orElse(false)
 
+val debugAppCheck = providers.gradleProperty("jaanifyDebugAppCheck")
+    .map { it.equals("true", ignoreCase = true) }.orElse(false)
+
+// Release inputs are supplied privately by the local release operator or CI.
+// Debug builds remain runnable without access to production credentials.
+val uploadStore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+val uploadStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+val uploadAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+val uploadKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+val hasUploadSigning = listOf(uploadStore, uploadStorePassword, uploadAlias, uploadKeyPassword)
+    .all { !it.isNullOrBlank() }
+val requestedVersionCode = providers.gradleProperty("jaanifyVersionCode").orNull?.toIntOrNull()
+val previousPlayVersionCode = providers.gradleProperty("jaanifyPreviousVersionCode").orNull?.toIntOrNull()
+val releaseVersionName = providers.gradleProperty("jaanifyVersionName").orElse("2.0.0")
+val expectedUploadSha1 = providers.gradleProperty("jaanifyExpectedUploadSha1").orNull
+val productionFirebaseProject = "jaanify-prod"
+
 android {
     namespace = "com.jaanify.app"
     compileSdk = 36
@@ -16,10 +37,11 @@ android {
         applicationId = "com.jaanify.app"
         minSdk = 27
         targetSdk = 36
-        versionCode = 1
-        versionName = "2.0.0"
+        versionCode = requestedVersionCode?.takeIf { it > 0 } ?: 1
+        versionName = releaseVersionName.get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "FORCE_RECAPTCHA_FOR_TESTING", "false")
+        buildConfigField("boolean", "DEBUG_APP_CHECK", "false")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -36,9 +58,21 @@ android {
             keyPassword = "android"
         }
     }
+    if (hasUploadSigning) {
+        signingConfigs.create("release") {
+            storeFile = file(uploadStore!!)
+            storePassword = uploadStorePassword
+            keyAlias = uploadAlias
+            keyPassword = uploadKeyPassword
+        }
+    }
     buildTypes {
+        getByName("release") {
+            if (hasUploadSigning) signingConfig = signingConfigs.getByName("release")
+        }
         getByName("debug") {
             buildConfigField("boolean", "FORCE_RECAPTCHA_FOR_TESTING", forceRecaptchaForDebug.get().toString())
+            buildConfigField("boolean", "DEBUG_APP_CHECK", debugAppCheck.get().toString())
         }
     }
     buildFeatures {
@@ -53,6 +87,8 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
@@ -64,7 +100,40 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
 }
 
-// A release must never ship without an explicitly selected Firebase project.
+// Release builds fail closed: explicitly select the production project and
+// verify the registered upload certificate and a monotonically increasing version.
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
-    doFirst { check(firebaseConfigPresent) { "Place google-services.json in app/ before building a release." } }
+    doFirst {
+        check(firebaseConfigPresent) { "Place the jaanify-prod google-services.json in app/ before building a release." }
+        val config = JsonSlurper().parse(file("google-services.json")) as Map<*, *>
+        val projectId = (config["project_info"] as? Map<*, *>)?.get("project_id")
+        check(projectId == productionFirebaseProject) { "Release requires Firebase project jaanify-prod. Download the correct config." }
+        val clients = config["client"] as? List<*> ?: emptyList<Any>()
+        check(clients.any {
+            val info = (it as? Map<*, *>)?.get("client_info") as? Map<*, *>
+            (info?.get("android_client_info") as? Map<*, *>)?.get("package_name") == "com.jaanify.app"
+        }) { "Firebase config must contain Android app com.jaanify.app." }
+        check(requestedVersionCode != null && previousPlayVersionCode != null &&
+            previousPlayVersionCode >= 0 && requestedVersionCode > previousPlayVersionCode &&
+            requestedVersionCode <= 2100000000) {
+            "Provide -PjaanifyVersionCode and -PjaanifyPreviousVersionCode (highest version in Play Console). New code must be higher."
+        }
+        check(releaseVersionName.get().isNotBlank()) { "Release version name cannot be blank." }
+        check(hasUploadSigning) { "Set ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD privately." }
+        val expected = expectedUploadSha1?.replace(":", "")?.uppercase()
+        check(expected != null && expected.matches(Regex("[0-9A-F]{40}"))) {
+            "Supply -PjaanifyExpectedUploadSha1 using the Upload key certificate SHA-1 in Play Console."
+        }
+        val keyFile = file(uploadStore!!)
+        check(keyFile.isFile) { "The release upload keystore does not exist." }
+        val keyStore = KeyStore.getInstance(keyFile, uploadStorePassword!!.toCharArray())
+        check(keyStore.isKeyEntry(uploadAlias!!)) { "The configured upload alias is not a private-key entry." }
+        val certificate = keyStore.getCertificate(uploadAlias)
+            ?: error("No certificate exists for the configured upload alias.")
+        val actual = MessageDigest.getInstance("SHA-1").digest(certificate.encoded)
+            .joinToString("") { "%02X".format(it.toInt() and 0xff) }
+        check(actual == expected) {
+            "Upload signing certificate does not match the explicitly supplied Play Console fingerprint. Stop and verify the original key."
+        }
+    }
 }
