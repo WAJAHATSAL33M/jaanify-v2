@@ -6,6 +6,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import org.jetbrains.compose.resources.ExperimentalResourceApi
+import org.jetbrains.compose.resources.decodeToImageBitmap
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -526,6 +532,7 @@ private fun PartnerPage(account: AccountIdentity, state: Remote<PartnerState>, o
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xFFBC718F), Color(0xFF82455F), Color(0xFF54213F))))) {
+                    JaanifyCover(Modifier.fillMaxSize(), dark = true)
                     DecorativeHearts()
                     Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
                         Text("TOGETHER IS A BEAUTIFUL PLACE", color = Color.White.copy(alpha = .86f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -626,7 +633,7 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BrandCard {
             Box(Modifier.fillMaxWidth().height(145.dp)) {
-                Box(Modifier.fillMaxWidth().height(100.dp).background(Brush.horizontalGradient(listOf(Color(0xFFA9527C), Color(0xFFE997AD), Color(0xFFF8BDAD))))) { DecorativeHearts() }
+                Box(Modifier.fillMaxWidth().height(100.dp).background(Brush.horizontalGradient(listOf(Color(0xFFA9527C), Color(0xFFE997AD), Color(0xFFF8BDAD))))) { JaanifyCover(Modifier.fillMaxSize(), dark = false) }
                 Box(Modifier.align(Alignment.BottomCenter)) { Avatar(name.ifBlank { "Jaanify" }, size = 90) }
             }
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -849,5 +856,26 @@ private fun BrandIcon(name: String, tint: Color, modifier: Modifier = Modifier) 
                 else -> circle(12f,12f,8f)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalResourceApi::class, ExperimentalEncodingApi::class)
+@Composable
+private fun JaanifyCover(modifier: Modifier, dark: Boolean) {
+    val cover by produceState<ImageBitmap?>(initialValue = null) {
+        try {
+            val encoded = Res.readBytes("files/jaanify_memories.b64").decodeToString().trim()
+            value = Base64.Default.decode(encoded).decodeToImageBitmap()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            value = null // Retain the themed gradient if resource loading fails.
+        }
+    }
+    Box(modifier) {
+        cover?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        Box(Modifier.fillMaxSize().background(if (dark)
+            Brush.verticalGradient(listOf(Color(0x2267274D), Color(0xA65B183D))) else
+            Brush.horizontalGradient(listOf(Color(0x65CE4084), Color(0x66F08D88)))))
     }
 }
