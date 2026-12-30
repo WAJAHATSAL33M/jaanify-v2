@@ -93,7 +93,7 @@ private fun PolicyDocument(path: String) {
         failed -> Column(Modifier.fillMaxSize().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text("Unable to load this document.")
-            Button(onClick = { attempt++ }) { Text("Retry") }
+            JaanifyButton(onClick = { attempt++ }) { Text("Retry") }
         }
         document == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         else -> {
@@ -174,13 +174,13 @@ private fun PaymentPolicy(onSupport: () -> Unit) {
                 section.points.forEach { Text("• $it", fontSize = 14.sp, lineHeight = 20.sp) }
             }
         }
-        item { Button(onClick = onSupport, modifier = Modifier.fillMaxWidth()) { Text("Billing support") } }
+        item { JaanifyButton(onClick = onSupport, modifier = Modifier.fillMaxWidth()) { Text("Billing support") } }
     }
 }
 
 @Composable
 private fun HelpCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = RoundedCornerShape(JaanifyDesign.cardRadius), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    OutlinedCard(shape = RoundedCornerShape(JaanifyDesign.cardRadius), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface), border = androidx.compose.foundation.BorderStroke(1.dp, JaanifyDesign.stroke)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             content()
@@ -261,20 +261,20 @@ private fun RequestPage(
                 Text("Your request was saved to Jaanify support. Reference:")
                 SelectionContainer { Text(ticket.orEmpty(), fontWeight = FontWeight.Bold) }
                 Text(if (deletion) "Your account remains active until support processes the request." else "Keep this reference in case you need to contact support.")
-                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(ticket.orEmpty())); copied = true }, modifier = Modifier.fillMaxWidth()) {
+                JaanifyOutlinedButton(onClick = { clipboard.setText(AnnotatedString(ticket.orEmpty())); copied = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (copied) "Reference copied" else "Copy reference")
                 }
-                Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                JaanifyButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text("Done") }
             }
             account == null || gateway == null -> HelpCard("Sign in to continue") {
                 Text("We need to verify your account before you can submit an in-app request. You can still read the policies and copy our support email below.")
-                Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text("Return to sign in") }
+                JaanifyButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text("Return to sign in") }
             }
             else -> HelpCard(if (deletion) "Request deletion" else "Send a support ticket") {
                 if (!deletion) {
                     Text("Category", style = MaterialTheme.typography.labelLarge)
                     Box(Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = { categoriesOpen = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        JaanifyOutlinedButton(onClick = { categoriesOpen = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                             Text(category, Modifier.weight(1f)); Text("⌄")
                         }
                         DropdownMenu(expanded = categoriesOpen, onDismissRequest = { categoriesOpen = false }) {
@@ -296,7 +296,7 @@ private fun RequestPage(
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                Button(
+                JaanifyButton(
                     enabled = !busy && (if (deletion) accepted else subject.isNotBlank() && message.isNotBlank()),
                     onClick = { if (deletion) confirm = true else submit() },
                     modifier = Modifier.fillMaxWidth()
@@ -307,7 +307,7 @@ private fun RequestPage(
         if (ticket == null) HelpCard("Contact details") {
             Text("Jaanify support")
             SelectionContainer { Text(SupportEmail, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
-            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(SupportEmail)); copied = true }, modifier = Modifier.fillMaxWidth()) {
+            JaanifyOutlinedButton(onClick = { clipboard.setText(AnnotatedString(SupportEmail)); copied = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (copied) "Email copied" else "Copy support email")
             }
             Text("If you cannot access your account, contact support using your registered email or provide your account details without including your password or OTP.", fontSize = 13.sp)

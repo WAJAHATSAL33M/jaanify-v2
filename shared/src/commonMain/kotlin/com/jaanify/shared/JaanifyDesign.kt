@@ -25,6 +25,7 @@ object JaanifyDesign {
     val soft = Color(0xFFF8E8EF)
     val call = Color(0xFF35263B)
     val touch = 48.dp
+    val buttonHeight = 52.dp
     val fieldRadius = 12.dp
     val cardRadius = 18.dp
     val sheetRadius = 24.dp

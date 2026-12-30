@@ -2,6 +2,7 @@ package com.jaanify.app
 
 import android.view.SurfaceView
 import com.jaanify.shared.JaanifyDesign
+import com.jaanify.shared.JaanifyActionIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -40,7 +41,7 @@ internal fun NativeCallOverlay(controller: AndroidCallController) {
                     Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 14.dp),
                         contentAlignment = Alignment.Center) {
                         if (call?.video == true && state.joined) {
-                            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Color.Black)) {
+                            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(JaanifyDesign.sheetRadius)).background(Color.Black)) {
                                 val remoteUid = state.remoteUid
                                 if (remoteUid != null) key(remoteUid) {
                                     AndroidView(factory = { context ->
@@ -74,32 +75,30 @@ internal fun NativeCallOverlay(controller: AndroidCallController) {
                     if (call?.status == "ringing" && state.incoming) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Button(onClick = controller::end, enabled = !state.busy, colors = ButtonDefaults.buttonColors(containerColor = JaanifyDesign.error),
-                                modifier = Modifier.weight(1f).height(58.dp)) { Text("Decline") }
+                                shape = RoundedCornerShape(JaanifyDesign.fieldRadius), modifier = Modifier.weight(1f).heightIn(min = 58.dp)) {
+                                JaanifyActionIcon("end_call", Color.White, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Decline")
+                            }
                             Button(onClick = controller::accept, enabled = !state.busy, colors = ButtonDefaults.buttonColors(containerColor = JaanifyDesign.success),
-                                modifier = Modifier.weight(1f).height(58.dp)) { Text("Accept") }
+                                shape = RoundedCornerShape(JaanifyDesign.fieldRadius), modifier = Modifier.weight(1f).heightIn(min = 58.dp)) {
+                                JaanifyActionIcon("call", Color.White, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Accept")
+                            }
                         }
                     } else if (call != null) {
                         if (call.status == "active" && state.joined) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(onClick = controller::toggleMute, modifier = Modifier.weight(1f)) {
-                                    Text(if (state.muted) "Unmute" else "Mute")
-                                }
-                                FilledTonalButton(onClick = controller::toggleSpeaker, modifier = Modifier.weight(1f)) {
-                                    Text(if (state.speaker) "Earpiece" else "Speaker")
-                                }
+                                CallControl(if (state.muted) "Unmute" else "Mute", if (state.muted) "mic_off" else "mic", state.muted, Modifier.weight(1f), onClick = controller::toggleMute)
+                                CallControl(if (state.speaker) "Earpiece" else "Speaker", if (state.speaker) "speaker" else "speaker_off", state.speaker, Modifier.weight(1f), onClick = controller::toggleSpeaker)
                             }
                             if (call.video) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(onClick = controller::toggleCamera, modifier = Modifier.weight(1f)) {
-                                    Text(if (state.camera) "Camera off" else "Camera on")
-                                }
-                                FilledTonalButton(onClick = controller::switchCamera, enabled = state.camera, modifier = Modifier.weight(1f)) { Text("Flip camera") }
+                                CallControl(if (state.camera) "Camera off" else "Camera on", if (state.camera) "camera" else "camera_off", !state.camera, Modifier.weight(1f), onClick = controller::toggleCamera)
+                                CallControl("Flip camera", "flip", false, Modifier.weight(1f), enabled = state.camera, onClick = controller::switchCamera)
                             }
                             Spacer(Modifier.height(8.dp))
                         }
                         Button(onClick = controller::end, enabled = !state.busy,
                             colors = ButtonDefaults.buttonColors(containerColor = JaanifyDesign.error),
-                            modifier = Modifier.fillMaxWidth().height(58.dp)) {
-                            Text(if (call.status == "ringing") "Cancel call" else "End call")
+                            shape = RoundedCornerShape(JaanifyDesign.fieldRadius), modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)) {
+                            JaanifyActionIcon("end_call", Color.White, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)); Text(if (call.status == "ringing") "Cancel call" else "End call")
                         }
                     }
                     Spacer(Modifier.height(18.dp))
@@ -110,6 +109,20 @@ internal fun NativeCallOverlay(controller: AndroidCallController) {
                 text = { Text(state.error.orEmpty()) }, confirmButton = {
                     TextButton(onClick = controller::dismissError) { Text("OK") }
                 })
+        }
+    }
+}
+
+@Composable
+private fun CallControl(label: String, icon: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 64.dp),
+        shape = RoundedCornerShape(JaanifyDesign.fieldRadius),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (selected) JaanifyDesign.soft else Color.White.copy(alpha = .12f),
+            contentColor = if (selected) JaanifyDesign.deep else Color.White),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            JaanifyActionIcon(icon, LocalContentColor.current, Modifier.size(22.dp))
+            Text(label, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }

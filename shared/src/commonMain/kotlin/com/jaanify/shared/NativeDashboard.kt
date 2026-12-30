@@ -10,8 +10,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.decodeToImageBitmap
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +51,8 @@ import com.jaanify.shared.auth.AuthGateway
 import com.jaanify.shared.social.*
 import com.jaanify.shared.resources.Res
 import com.jaanify.shared.resources.jaanify_logo
+import com.jaanify.shared.resources.empty_chat
+import com.jaanify.shared.resources.empty_partner
 import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -205,12 +205,13 @@ private fun Avatar(name: String, modifier: Modifier = Modifier, size: Int = 48) 
 }
 
 @Composable
-private fun EmptyState(title: String, body: String, action: (() -> Unit)? = null, actionLabel: String = "") {
-    Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally,
+private fun EmptyState(title: String, body: String, action: (() -> Unit)? = null, actionLabel: String = "", chatArt: Boolean = false) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, color = ShellInk, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-        Text(body, color = ShellMuted, style = MaterialTheme.typography.bodyMedium)
-        if (action != null) Button(onClick = action) { Text(actionLabel) }
+        if (chatArt) Image(painterResource(Res.drawable.empty_chat), contentDescription = null, modifier = Modifier.size(132.dp).clip(RoundedCornerShape(JaanifyDesign.cardRadius)), contentScale = ContentScale.Fit)
+        Text(title, color = ShellInk, fontWeight = FontWeight.Bold, fontSize = 19.sp, textAlign = TextAlign.Center)
+        Text(body, color = ShellMuted, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        if (action != null) JaanifyButton(onClick = action) { Text(actionLabel) }
     }
 }
 
@@ -285,7 +286,7 @@ private fun ChatsPage(account: AccountIdentity, partner: Remote<PartnerState>, s
             state.error != null -> item { EmptyState("Could not load chats", state.error.orEmpty()) }
             state.data == null -> item { Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             list.isEmpty() -> item { EmptyState(if (archived) "No archived chats" else "No conversations",
-                if (query.isNotBlank()) "Try another search." else "Find a member by their Jaanify username.", if (archived) null else onNew, "Start a chat") }
+                if (query.isNotBlank()) "Try another search." else "Find a member by their Jaanify username.", if (archived) null else onNew, "Start a chat", chatArt = !archived && query.isBlank()) }
             else -> items(list, key = { it.id }) { chat ->
                 BrandCard(click = { onOpen(chat) }) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -332,8 +333,8 @@ private fun DirectoryScreen(account: AccountIdentity, social: SocialGateway, onB
         ScreenHeader("New conversation", onBack)
         OutlinedTextField(query, { query = it.take(31); results = null; error = null },
             label = { Text("Exact @username") }, singleLine = true, enabled = !busy,
-            modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(16.dp))
-        Button(onClick = {
+            modifier = Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(JaanifyDesign.fieldRadius))
+        JaanifyButton(onClick = {
             busy = true; error = null
             scope.launch {
                 try { results = social.findByUsername(account.uid, query) }
@@ -407,7 +408,7 @@ private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, s
                 state.error != null -> EmptyState("Messages unavailable", state.error!!)
                 state.data == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyState("Start a conversation", "Send a message to ${thread.name}.")
+                    EmptyState("Start a conversation", "Send a message to ${thread.name}.", chatArt = true)
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -471,13 +472,13 @@ private fun CallsPage(uid: String, social: SocialGateway, threads: Remote<List<D
                 Text(if (call.type == "video") "Video call" else "Audio call", color = ShellMuted, fontSize = 14.sp)
                 if (call.displayTime.isNotBlank()) Text(call.displayTime, color = ShellMuted, fontSize = 12.sp)
             } },
-            text = { Column(Modifier.fillMaxWidth().background(ShellBlush, RoundedCornerShape(14.dp)).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            text = { Column(Modifier.fillMaxWidth().background(ShellBlush, RoundedCornerShape(JaanifyDesign.fieldRadius)).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Call history", color = ShellMuted, fontSize = 12.sp)
                 Text(call.status.replaceFirstChar { it.uppercase() }.ifBlank { "Unknown" }, fontWeight = FontWeight.Bold, color = ShellInk)
                 if (!canCall) Text("Call again from an available direct chat.", color = ShellMuted, fontSize = 11.sp, textAlign = TextAlign.Center)
             } },
             confirmButton = {
-                if (canCall && peer != null && onStartCall != null) Button(onClick = { preview = null; onStartCall(peer.peerId, peer.name, call.type == "video") }) { Text("Call again") }
+                if (canCall && peer != null && onStartCall != null) JaanifyButton(onClick = { preview = null; onStartCall(peer.peerId, peer.name, call.type == "video") }) { Text("Call again") }
                 else TextButton(onClick = { preview = null }) { Text("Close") }
             },
             dismissButton = { if (canCall) TextButton(onClick = { preview = null }) { Text("Cancel") } })
@@ -589,11 +590,11 @@ private fun PartnerPage(account: AccountIdentity, state: Remote<PartnerState>, o
             }
             else -> BrandCard {
                 Column(Modifier.fillMaxWidth().padding(25.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(76.dp).background(ShellRose, CircleShape), contentAlignment = Alignment.Center) { BrandIcon("heart", ShellPink, Modifier.size(42.dp)) }
+                    Image(painterResource(Res.drawable.empty_partner), contentDescription = null, modifier = Modifier.size(128.dp).clip(RoundedCornerShape(JaanifyDesign.cardRadius)), contentScale = ContentScale.Fit)
                     Text("Your person, your space", fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 21.sp)
                     Text("Your relationship, in one beautiful place.", color = ShellMuted, textAlign = TextAlign.Center, fontSize = 13.sp)
                     Text("No partner connected", color = ShellDeep, fontWeight = FontWeight.Medium)
-                    OutlinedButton(onClick = onHelp) { Text("Partner support") }
+                    JaanifyOutlinedButton(onClick = onHelp) { Text("Partner support") }
                 }
             }
         }
@@ -608,7 +609,7 @@ private fun PartnerPage(account: AccountIdentity, state: Remote<PartnerState>, o
                     BrandCard(modifier = Modifier.weight(1f), click = { selectedFeature = title }) {
                         Column(Modifier.fillMaxWidth().heightIn(min = 111.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(39.dp).background(ShellRose, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { BrandIcon(icon, ShellPink, Modifier.size(22.dp)) }
+                                Box(Modifier.size(39.dp).background(ShellRose, RoundedCornerShape(JaanifyDesign.fieldRadius)), contentAlignment = Alignment.Center) { BrandIcon(icon, ShellPink, Modifier.size(22.dp)) }
                                 Spacer(Modifier.weight(1f)); BrandIcon("lock", ShellDeep, Modifier.size(14.dp))
                             }
                             Text(title, color = ShellInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -682,7 +683,7 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
                     OutlinedTextField(username, { username = it.take(31) }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
                     OutlinedTextField(bio, { bio = it.take(200) }, label = { Text("About") }, modifier = Modifier.fillMaxWidth(), enabled = !busy, maxLines = 4)
                     Text("Your name, username and bio are visible to signed-in Jaanify members.", fontSize = 12.sp, color = ShellMuted)
-                    Button(onClick = {
+                    JaanifyButton(onClick = {
                         busy = true; error = null; notice = null
                         scope.launch {
                             try { social.saveProfile(account.uid, name, username, bio); notice = "Profile saved."; editing = false }
@@ -691,7 +692,7 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
                         }
                     }, enabled = !busy && name.trim().length >= 2 && isValidHandle(username), modifier = Modifier.fillMaxWidth()) { Text("Save profile") }
                 } else if (!loaded && busy) CircularProgressIndicator()
-                else if (!loaded) OutlinedButton(onClick = { load() }) { Text("Retry profile") }
+                else if (!loaded) JaanifyOutlinedButton(onClick = { load() }) { Text("Retry profile") }
             }
         }
         BrandCard(click = onPartner) {
@@ -730,23 +731,23 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
             Text("Notifications", color = ShellInk, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             BrandIcon("next", ShellMuted, Modifier.size(17.dp))
         } }
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(JaanifyDesign.cardRadius)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().clickable { notificationsOpen = !notificationsOpen }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = JaanifyDesign.touch).clickable(role = Role.Button) { notificationsOpen = !notificationsOpen }, verticalAlignment = Alignment.CenterVertically) {
                     BrandIcon("settings", ShellPink, Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
                     Text("Notification settings", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     BrandIcon(if (notificationsOpen) "up" else "down", ShellMuted, Modifier.size(18.dp))
                 }
                 if (notificationsOpen) {
                 Text(notifications, color = ShellMuted, fontSize = 13.sp)
-                if (notifications == "Enabled" || notifications.startsWith("Could not unregister")) OutlinedButton(onClick = {
+                if (notifications == "Enabled" || notifications.startsWith("Could not unregister")) JaanifyOutlinedButton(onClick = {
                     scope.launch {
                         try { social.disableNotifications() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Disable alerts") }
-                else Button(onClick = { social.enableNotifications() },
+                else JaanifyButton(onClick = { social.enableNotifications() },
                     enabled = !notifications.contains("…"), modifier = Modifier.fillMaxWidth()) { Text("Enable alerts") }
-                OutlinedButton(onClick = social::openNotificationSettings, modifier = Modifier.fillMaxWidth()) { Text("Device notification settings") }
+                JaanifyOutlinedButton(onClick = social::openNotificationSettings, modifier = Modifier.fillMaxWidth()) { Text("Device notification settings") }
                 }
             }
         }
@@ -754,7 +755,7 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
         HelpLinks(!busy, onHelp)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         notice?.let { Text(it, color = JaanifyDesign.success) }
-        OutlinedButton(enabled = !busy, onClick = {
+        JaanifyOutlinedButton(enabled = !busy, onClick = {
             busy = true
             scope.launch {
                 try { auth.signOut() } catch (e: CancellationException) { throw e }
@@ -808,7 +809,7 @@ private fun NotificationInboxPage(social: SocialGateway, onBack: () -> Unit) {
 
 @Composable
 private fun BrandCard(modifier: Modifier = Modifier, click: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier = modifier.fillMaxWidth().then(if (click != null) Modifier.clickable(role = Role.Button) { click() } else Modifier),
+    Surface(modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(JaanifyDesign.cardRadius)).then(if (click != null) Modifier.heightIn(min = JaanifyDesign.touch).clickable(role = Role.Button) { click() } else Modifier),
         shape = RoundedCornerShape(JaanifyDesign.cardRadius), color = Color.White, border = BorderStroke(1.dp, ShellBorder), shadowElevation = 1.dp) {
         Column(content = content)
     }
@@ -831,7 +832,7 @@ private fun SearchBox(value: String, change: (String) -> Unit, hint: String) {
 @Composable
 private fun SmallAction(label: String, icon: String, active: Boolean, click: () -> Unit) {
     Row(Modifier.heightIn(min = JaanifyDesign.touch).clip(RoundedCornerShape(JaanifyDesign.fieldRadius)).background(if (active) ShellRose else Color.White)
-        .border(1.dp, ShellBorder, RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = click)
+        .border(1.dp, if (active) ShellPink else ShellBorder, RoundedCornerShape(JaanifyDesign.fieldRadius)).clickable(role = Role.Button, onClick = click)
         .padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         BrandIcon(icon, ShellDeep, Modifier.size(15.dp)); Text(label, color = ShellInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -888,13 +889,12 @@ private fun BrandIcon(name: String, tint: Color, modifier: Modifier = Modifier) 
     }
 }
 
-@OptIn(ExperimentalResourceApi::class, ExperimentalEncodingApi::class)
+@OptIn(ExperimentalResourceApi::class)
 @Composable
 private fun JaanifyCover(modifier: Modifier, dark: Boolean) {
     val cover by produceState<ImageBitmap?>(initialValue = null) {
         try {
-            val encoded = Res.readBytes("files/jaanify_memories.b64").decodeToString().trim()
-            value = Base64.Default.decode(encoded).decodeToImageBitmap()
+            value = Res.readBytes("files/jaanify_memories.webp").decodeToImageBitmap()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

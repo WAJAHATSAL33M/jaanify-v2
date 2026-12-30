@@ -252,13 +252,17 @@ private fun AuthScreen(gateway: AuthGateway?, busy: Boolean, onBusyChange: (Bool
                     FieldLabel("Password")
                     EntryField(password, { password = it; message = null }, "Enter your password", KeyboardType.Password,
                         if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation()) {
-                        Text(if (passwordVisible) "Hide" else "Show", color = Muted, fontSize = 12.sp,
-                            modifier = Modifier.clickable { passwordVisible = !passwordVisible }.padding(10.dp))
+                        IconButton(onClick = { passwordVisible = !passwordVisible }, modifier = Modifier.size(JaanifyDesign.touch).semantics {
+                            contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                        }) {
+                            JaanifyActionIcon(if (passwordVisible) "eye_off" else "eye", Muted)
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     if (emailMode == EmailMode.Login) {
-                        Text("Forgot password?", Modifier.align(Alignment.End).clickable { changeMode(EmailMode.Reset) }.padding(vertical = 4.dp),
-                            color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { changeMode(EmailMode.Reset) }, modifier = Modifier.align(Alignment.End).heightIn(min = JaanifyDesign.touch)) {
+                            Text("Forgot password?", color = Pink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -289,7 +293,7 @@ private fun AuthScreen(gateway: AuthGateway?, busy: Boolean, onBusyChange: (Bool
                 Text(
                     when(emailMode) { EmailMode.Login -> "Don't have an account? Sign Up"; EmailMode.Signup -> "Already have an account? Sign In"; EmailMode.Reset -> "Back to Sign In" },
                     color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { changeMode(if (emailMode == EmailMode.Login) EmailMode.Signup else EmailMode.Login) }.padding(5.dp)
+                    modifier = Modifier.heightIn(min = JaanifyDesign.touch).clickable(role = Role.Button) { changeMode(if (emailMode == EmailMode.Login) EmailMode.Signup else EmailMode.Login) }.padding(vertical = 14.dp, horizontal = 8.dp)
                 )
             }
             Spacer(Modifier.height(20.dp))
@@ -418,7 +422,7 @@ private fun MethodTabs(phone: Boolean, change: (Boolean) -> Unit) {
 
 @Composable
 private fun PinkButton(label: String, enabled: Boolean = true, click: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).alpha(if (enabled) 1f else .6f).shadow(1.dp, FieldShape)
+    Box(Modifier.fillMaxWidth().heightIn(min = JaanifyDesign.buttonHeight).alpha(if (enabled) 1f else .6f).shadow(1.dp, FieldShape)
         .clip(FieldShape).background(Pink)
         .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center) {
@@ -428,7 +432,7 @@ private fun PinkButton(label: String, enabled: Boolean = true, click: () -> Unit
 
 @Composable
 private fun GoogleButton(enabled: Boolean = true, click: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = JaanifyDesign.touch).alpha(if (enabled) 1f else .6f).border(1.dp, Border, FieldShape).clip(FieldShape)
+    Row(Modifier.fillMaxWidth().heightIn(min = JaanifyDesign.buttonHeight).alpha(if (enabled) 1f else .6f).clip(FieldShape).border(1.dp, Border, FieldShape)
         .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(10.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(Res.drawable.google_mark), null, Modifier.size(16.dp))
@@ -459,11 +463,13 @@ internal fun HelpLinks(enabled: Boolean, onOpenPage: (HelpPage) -> Unit) {
             listOf("Terms" to HelpPage.Terms, "Privacy Policy" to HelpPage.Privacy, "Payment Policy" to HelpPage.Payment),
             listOf("Delete Account" to HelpPage.DeleteAccount, "Support" to HelpPage.Support)
         ).forEach { links ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                links.forEachIndexed { index, item ->
-                    if (index != 0) Text("·", color = Muted, fontSize = 11.sp)
-                    Text(item.first, fontSize = 11.sp, color = if (enabled) Pink else Muted,
-                        modifier = Modifier.clickable(enabled = enabled, role = Role.Button) { onOpenPage(item.second) }.padding(vertical = 10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                links.forEach { item ->
+                    TextButton(onClick = { onOpenPage(item.second) }, enabled = enabled,
+                        modifier = Modifier.weight(1f).heightIn(min = JaanifyDesign.touch),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                        Text(item.first, fontSize = 12.sp, color = if (enabled) Pink else Muted, textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
