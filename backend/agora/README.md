@@ -1,16 +1,24 @@
-# Agora native calling: staging foundation
+# Agora native calling: isolated staging codebase
 
-The Agora App ID is a public configuration value. Never place the App Certificate in the Android/iOS client, Git, Gradle properties, screenshots or logs. Rotate any previously shared certificate first. Set the replacement through the Firebase Secret Manager CLI in the staging project:
+Never commit or embed the Agora App Certificate. Rotate the certificate that was previously shared; configure the replacement in the staging Firebase Secret Manager. Public App ID is configured through AGORA_APP_ID (default is the supplied Jaanify app ID); use a separate Agora staging project where possible.
 
-    firebase functions:secrets:set AGORA_APP_CERTIFICATE --project YOUR_STAGING_PROJECT
+From the repository root, configure and deploy only to an explicitly selected **staging** project with working Firebase Auth, directChats data, App Check and FCM device registrations:
+```sh
+cd backend/agora
+npm install
+npm test
+cd ../..
+firebase functions:secrets:set AGORA_APP_CERTIFICATE --project YOUR_STAGING_PROJECT --config firebase.agora.json
+firebase deploy --only functions:native-agora --project YOUR_STAGING_PROJECT --config firebase.agora.json
+```
+The distinct Firebase codebase avoids replacing existing legacy functions. Verify project selection and deployment plan before accepting any prompt. Do not deploy production or alter rules without reviewing App Check, Firestore authorization and rate limits. Deny all client writes **and reads** to nativeCallSessions, nativeCallLocks and nativeCallRate; the callable server handles all access. Check that no wildcard grants access. App Check must be configured on the staging test app. The device registration collection is the existing pushTokens/{uid}/devices/{id} schema.
 
-Enter it only at the prompt. The App ID is configured by AGORA_APP_ID (defaults to the supplied Jaanify App ID).
+The module supports a server-created authenticated direct-call reservation, incoming call discovery through the user's own lock, caller/callee authorization, 45-second ringing deadline, 10-second caller cooldown, active heartbeat lease (both participants must stay in contact), short-lived user-account Agora media tokens and an incoming generic FCM data notification. Neither client can supply the Agora channel name or impersonate another participant. No token exists before acceptance. These functions are not automatically deployed.
 
-This isolated callable module uses App Check and Firebase Auth, server-owned nativeCallSessions/nativeCallLocks, existing direct-thread membership, a 45-second ringing deadline, caller/callee transitions, a two-hour maximum active session and five-minute renewable Agora user-account RTC tokens. All session and lock writes must be denied to client SDKs; review the actual Firestore rules before any deployment. Existing permissive calls documents are intentionally not used to authorize Agora media tokens.
-
-Do not deploy this folder as a replacement for the legacy Cloud Functions source. Integrate as a reviewed, separately named Firebase codebase on staging first, provision App Check in both clients, and use the same regions/config as the callable clients. No Firebase deployment is performed here.
-
-    npm install
-    npm test
-
-Remaining: native Agora SDK/client engine and permissions, incoming notifications with call IDs, authenticated discovery of ringing sessions, accept/decline UI, foreground service/CallKit and media controls, reliable background delivery, missed-call cleanup/history integration, privacy/block settings, rate limiting beyond session reservation, token renewal and multi-device/race tests. No actual audio/video or production call is enabled by this module alone.
+## Android test
+- Use the staging google-services.json and App Check registration. Use an opt-in private debug build: `./gradlew :app:installDebug -PjaanifyNativeCalls=true -PjaanifyDebugAppCheck=true`. Register the generated private debug App Check token in staging. For a Play-verified debug device, omit the debug provider flag if appropriate. Do not register debug tokens in a public or production app.
+- Enable notifications on the receiving device using Jaanify's profile screen. Use two test accounts, establish a direct conversation, and grant microphone/camera only when starting or accepting.
+- Voice and video controls appear in direct conversation headers. Open an incoming system notification to see the native accept/decline screen. No background microphone/camera activation.
+- Calls are foreground-only in this milestone: leaving the active app ends local media immediately. Ongoing background foreground-service/Telecom integration and CallKit/iOS are not enabled. Both participants need the same native test build; existing WebRTC web clients are not interoperable with these isolated call sessions.
+- Verify accept, decline, timeout, end, permissions, mic mute, camera toggle, camera flip, audio routing, media connection, notification tap, loss of network, token renewal, logout, lock expiry and protection. Verify a third account cannot get a token or change the session.
+- Backend policy tests do not test Firebase deployment, FCM delivery or native RTC media. Call history still uses legacy call records; production needs history normalization, robust multi-device coordination, scheduled cleanup, privacy/block checks, moderation, and full background call service. Public release disables the calling UI until those tests pass.

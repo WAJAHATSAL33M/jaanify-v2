@@ -22,3 +22,13 @@ test("active tokens are limited to the two participants and expiry", () => {
   assert.equal(p.canIssueToken(call, "bob", call.activeUntil), false);
   assert.equal(p.transition(call, "bob", "end", 101).status, "ended");
 });
+
+test("one participant cannot extend the other participant's heartbeat lease", () => {
+  const active = { ...ringing, ...p.transition(ringing, "bob", "accept", 100) };
+  const touched = { ...active, ...p.heartbeat(active, "alice", 15000) };
+  assert.equal(p.leaseUntil(touched), 60100);
+  assert.equal(p.effectiveStatus(touched, 60100), "ended");
+  assert.equal(p.canIssueToken(touched, "alice", 60100), false);
+  assert.equal(p.heartbeat(touched, "mallory", 20000), null);
+  assert.equal(p.heartbeat(touched, "bob", 60100), null);
+});

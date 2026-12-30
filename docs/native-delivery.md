@@ -26,3 +26,6 @@ This milestone uses Compose Multiplatform for the signed-in UI, with Android Fir
 
 ## Agora staging foundation
 The separate `backend/agora/` module contains authenticated callable session management and short-lived RTC token issuance. It is not deployed. See its README for Secret Manager, App Check, and remaining client and production requirements.
+
+## Android Agora internal testing milestone
+The opt-in debug calling client uses native Agora RTC and Compose screens, authenticated callable signaling, permissions, token renewal, and incoming data-only notification routing. Build with `-PjaanifyNativeCalls=true` and a configured staging Firebase/App Check setup. See backend/agora/README.md. Foreground-only media; no auto-answer, full-screen lock-screen intent or background microphone/camera. WebRTC legacy clients, native call history synchronization, iOS and production deployment are still separate release gates.

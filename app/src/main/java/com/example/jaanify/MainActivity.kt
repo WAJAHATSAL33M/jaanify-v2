@@ -6,6 +6,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.jaanify.shared.JaanifyApp
@@ -16,6 +19,7 @@ class MainActivity : ComponentActivity() {
     private var authGateway: AndroidFirebaseAuthGateway? = null
     private var push: NativePushController? = null
     private var social: AndroidSocialGateway? = null
+    private var calls: AndroidCallController? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -33,17 +37,34 @@ class MainActivity : ComponentActivity() {
             val controller = NativePushController(this, auth)
             push = controller
             social = AndroidSocialGateway(auth, FirebaseFirestore.getInstance(), controller)
+            if (BuildConfig.NATIVE_CALLS_ENABLED) calls = AndroidCallController(this, auth)
             controller.handleIntent(intent)
             AndroidFirebaseAuthGateway(this, auth, controller)
         } else null
-        setContent { JaanifyApp(authGateway = authGateway, socialGateway = social) }
+        setContent {
+            Box(Modifier.fillMaxSize()) {
+                val callController = calls
+                JaanifyApp(authGateway = authGateway, socialGateway = social, onStartCall = callController?.let { it::start })
+                if (callController != null) NativeCallOverlay(callController)
+            }
+        }
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         push?.handleIntent(intent)
+        calls?.refresh()
+    }
+    override fun onStart() {
+        super.onStart()
+        calls?.visible(true)
+    }
+    override fun onStop() {
+        calls?.visible(false)
+        super.onStop()
     }
     override fun onDestroy() {
+        calls?.close()
         push?.close()
         authGateway?.close()
         super.onDestroy()

@@ -56,7 +56,7 @@ private val CardShape = RoundedCornerShape(28.dp)
 private val FieldShape = RoundedCornerShape(12.dp)
 
 @Composable
-fun JaanifyApp(authGateway: AuthGateway? = null, socialGateway: SocialGateway? = null) {
+fun JaanifyApp(authGateway: AuthGateway? = null, socialGateway: SocialGateway? = null, onStartCall: ((String, String, Boolean) -> Unit)? = null) {
     var opening by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf<HelpPage?>(null) }
@@ -72,7 +72,7 @@ fun JaanifyApp(authGateway: AuthGateway? = null, socialGateway: SocialGateway? =
                 opening || !accountSession.ready -> SplashScreen()
                 page != null -> NativeHelpScreen(page!!, authGateway, account, onNavigate = { page = it }, onBack = { page = null })
                 account != null && !busy && authGateway != null && socialGateway != null && !account.name.isNullOrBlank() ->
-                    NativeDashboard(account, authGateway, socialGateway) { page = it }
+                    NativeDashboard(account, authGateway, socialGateway, onStartCall) { page = it }
                 account != null && !busy && authGateway != null -> AccountScreen(authGateway, account) { page = it }
                 else -> AuthScreen(authGateway, busy, { busy = it }) { page = it }
             }

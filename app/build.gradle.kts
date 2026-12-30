@@ -13,6 +13,7 @@ if (firebaseConfigPresent) apply(plugin = "com.google.gms.google-services")
 val forceRecaptchaForDebug = providers.gradleProperty("jaanifyForceRecaptcha")
     .map { it.equals("true", ignoreCase = true) }.orElse(false)
 
+val debugNativeCalls = providers.gradleProperty("jaanifyNativeCalls").map { it.equals("true", ignoreCase = true) }.orElse(false)
 val debugAppCheck = providers.gradleProperty("jaanifyDebugAppCheck")
     .map { it.equals("true", ignoreCase = true) }.orElse(false)
 
@@ -42,6 +43,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "FORCE_RECAPTCHA_FOR_TESTING", "false")
         buildConfigField("boolean", "DEBUG_APP_CHECK", "false")
+        buildConfigField("boolean", "NATIVE_CALLS_ENABLED", "false")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -73,6 +75,7 @@ android {
         getByName("debug") {
             buildConfigField("boolean", "FORCE_RECAPTCHA_FOR_TESTING", forceRecaptchaForDebug.get().toString())
             buildConfigField("boolean", "DEBUG_APP_CHECK", debugAppCheck.get().toString())
+            buildConfigField("boolean", "NATIVE_CALLS_ENABLED", debugNativeCalls.get().toString())
         }
     }
     buildFeatures {
@@ -87,6 +90,8 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-functions")
+    implementation("io.agora.rtc:full-sdk:4.7.0")
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
     debugImplementation("com.google.firebase:firebase-appcheck-debug")
     implementation("androidx.credentials:credentials:1.3.0")

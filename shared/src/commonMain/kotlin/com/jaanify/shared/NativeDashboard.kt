@@ -47,6 +47,7 @@ internal fun NativeDashboard(
     account: AccountIdentity,
     auth: AuthGateway,
     social: SocialGateway,
+    onStartCall: ((String, String, Boolean) -> Unit)?,
     onHelp: (HelpPage) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -93,7 +94,7 @@ internal fun NativeDashboard(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val current = selected
         when {
-            current != null -> ConversationScreen(account, current, social, onBack = { selected = null })
+            current != null -> ConversationScreen(account, current, social, onStartCall, onBack = { selected = null })
             directory -> DirectoryScreen(account, social, onBack = { directory = false }, onOpen = {
                 directory = false; selected = it
             })
@@ -120,7 +121,7 @@ internal fun NativeDashboard(
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     when (tab) {
                         HomeTab.Chats -> ChatsPage(threads, onOpen = { selected = it }, onNew = { directory = true })
-                        HomeTab.Calls -> CallsPage(account.uid, social)
+                        HomeTab.Calls -> CallsPage(account.uid, social, onStartCall != null)
                         HomeTab.Partner -> PartnerPage(account.uid, social, onHelp = { onHelp(HelpPage.Support) })
                         HomeTab.Profile -> ProfilePage(account, auth, social, onHelp)
                     }
@@ -270,7 +271,7 @@ private fun DirectoryScreen(account: AccountIdentity, social: SocialGateway, onB
 }
 
 @Composable
-private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, social: SocialGateway, onBack: () -> Unit) {
+private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, social: SocialGateway, onStartCall: ((String, String, Boolean) -> Unit)?, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val source = remember(account.uid, thread.id, thread.protected) { social.messages(account.uid, thread) }
     val state by source.collectAsState(Remote())
@@ -288,6 +289,14 @@ private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, s
     }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(thread.name, onBack, "Direct conversation")
+        if (onStartCall != null && !thread.protected) {
+            Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(enabled = state.error == null && state.data != null && !state.cached,
+                    onClick = { onStartCall(thread.peerId, thread.name, false) }) { Text("Voice call") }
+                TextButton(enabled = state.error == null && state.data != null && !state.cached,
+                    onClick = { onStartCall(thread.peerId, thread.name, true) }) { Text("Video call") }
+            }
+        }
         if (state.cached) Text("Offline · saved messages", color = ShellMuted, modifier = Modifier.padding(10.dp), fontSize = 12.sp)
         Box(Modifier.fillMaxWidth().weight(1f).background(ShellBlush.copy(alpha = .45f))) {
             when {
@@ -341,7 +350,7 @@ private fun ConversationScreen(account: AccountIdentity, thread: DirectThread, s
 }
 
 @Composable
-private fun CallsPage(uid: String, social: SocialGateway) {
+private fun CallsPage(uid: String, social: SocialGateway, callingEnabled: Boolean) {
     val source = remember(uid) { social.calls(uid) }
     val state by source.collectAsState(Remote())
     var missed by remember { mutableStateOf(false) }
@@ -351,7 +360,7 @@ private fun CallsPage(uid: String, social: SocialGateway) {
             FilterChip(!missed, { missed = false }, label = { Text("All calls") })
             FilterChip(missed, { missed = true }, label = { Text("Missed") })
         }
-        Text("Call history from your Jaanify account. Voice and video calling are not enabled in this native build yet.",
+        Text(if (callingEnabled) "Start a voice or video call from a direct conversation. This history currently shows existing Jaanify call records." else "Call history from your Jaanify account. Voice and video calling are not enabled in this native build yet.",
             color = ShellMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
         when {
             state.error != null -> EmptyState("Call history unavailable", state.error!!)

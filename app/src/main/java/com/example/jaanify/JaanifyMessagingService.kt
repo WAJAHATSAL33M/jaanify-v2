@@ -25,6 +25,14 @@ class JaanifyMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         if (PushDevice.currentOptIn(this) != uid || PushDevice.cleanupPending(this) || !PushDevice.allowed(this)) return
+        if (message.data["kind"] == "native_call") {
+            if (BuildConfig.NATIVE_CALLS_ENABLED && message.data["recipientUid"] == uid) {
+                val id = message.data["nativeCallId"] ?: return
+                val until = message.data["ringUntil"]?.toLongOrNull() ?: return
+                CallAlerts.show(this, id, until)
+            }
+            return
+        }
         PushDevice.channel(this)
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         message.data["target"]?.let { intent.putExtra("target", it) }
