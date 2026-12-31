@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^(?:[0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}$|^[0-9A-Fa-f]{40}$')][string]$ExpectedUploadSha1,
     [string]$VersionName = '2.0.0',
     [string]$KeystorePath = 'F:\App\Jaanify-Play-Signing\jaanify-upload.jks',
-    [string]$KeyAlias = 'jaanify-upload'
+    [string]$KeyAlias = 'jaanify-upload',
+    [switch]$VerifyOnly
 )
 $ErrorActionPreference = 'Stop'
 if ($VersionCode -le $PreviousVersionCode) { throw 'New version code must exceed the highest code in Play Console.' }
@@ -34,8 +35,15 @@ try {
     $env:ANDROID_KEY_PASSWORD = Read-PrivatePassword 'Upload private key password'
     if ([string]::IsNullOrWhiteSpace($env:ANDROID_KEYSTORE_PASSWORD) -or
         [string]::IsNullOrWhiteSpace($env:ANDROID_KEY_PASSWORD)) { throw 'Both signing passwords are required.' }
-    & .\gradlew.bat --no-daemon :app:bundleRelease "-PjaanifyVersionCode=$VersionCode" "-PjaanifyPreviousVersionCode=$PreviousVersionCode" "-PjaanifyVersionName=$VersionName" "-PjaanifyExpectedUploadSha1=$ExpectedUploadSha1"
-    if ($LASTEXITCODE -ne 0) { throw "Gradle release build failed ($LASTEXITCODE). No upload performed." }
+    $releaseArgs = @("-PjaanifyVersionCode=$VersionCode", "-PjaanifyPreviousVersionCode=$PreviousVersionCode", "-PjaanifyVersionName=$VersionName", "-PjaanifyExpectedUploadSha1=$ExpectedUploadSha1")
+    & .\gradlew.bat --no-daemon :app:verifyReleaseInputs @releaseArgs
+    if ($LASTEXITCODE -ne 0) { throw "Release preflight failed ($LASTEXITCODE). Check the original upload key, passwords, Firebase config and Play version. No build or upload performed." }
+    if ($VerifyOnly) {
+        Write-Host "Release preflight passed. No bundle built or uploaded."
+        return
+    }
+    & .\gradlew.bat --no-daemon :shared:testDebugUnitTest :app:testDebugUnitTest :app:bundleRelease @releaseArgs
+    if ($LASTEXITCODE -ne 0) { throw "Gradle tests or release build failed ($LASTEXITCODE). No upload performed." }
     $bundle = Get-Item -LiteralPath 'app\build\outputs\bundle\release\app-release.aab'
     Write-Host "SIGNED CANDIDATE: $($bundle.FullName)"
     Get-FileHash -LiteralPath $bundle.FullName -Algorithm SHA256 | Format-List
