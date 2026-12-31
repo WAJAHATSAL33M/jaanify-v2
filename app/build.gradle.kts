@@ -119,8 +119,10 @@ dependencies {
 
 // Release builds fail closed: explicitly select the production project and
 // verify the registered upload certificate and a monotonically increasing version.
-tasks.matching { it.name == "preReleaseBuild" }.configureEach {
-    doFirst {
+val verifyReleaseInputs by tasks.registering {
+    group = "verification"
+    description = "Verify production Firebase identity, version and original upload signing key before building."
+    doLast {
         check(firebaseConfigPresent) { "Place the jaanify-prod google-services.json in app/ before building a release." }
         val config = JsonSlurper().parse(file("google-services.json")) as Map<*, *>
         val projectId = (config["project_info"] as? Map<*, *>)?.get("project_id")
@@ -143,8 +145,18 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
         }
         val keyFile = file(uploadStore!!)
         check(keyFile.isFile) { "The release upload keystore does not exist." }
-        val keyStore = KeyStore.getInstance(keyFile, uploadStorePassword!!.toCharArray())
-        check(keyStore.isKeyEntry(uploadAlias!!)) { "The configured upload alias is not a private-key entry." }
+        val keyStore = try {
+            KeyStore.getInstance(keyFile, uploadStorePassword!!.toCharArray())
+        } catch (e: java.io.IOException) {
+            throw GradleException("Cannot open the original upload keystore. Check its file path and keystore password; do not generate a replacement key.", e)
+        }
+        check(keyStore.isKeyEntry(uploadAlias!!)) { "The configured upload alias is not a private-key entry. Check the original alias." }
+        val privateKey = try {
+            keyStore.getKey(uploadAlias, uploadKeyPassword!!.toCharArray())
+        } catch (e: java.security.UnrecoverableKeyException) {
+            throw GradleException("The upload private-key password is incorrect. The keystore password and key password may be different.", e)
+        }
+        check(privateKey is java.security.PrivateKey) { "The configured upload alias does not contain a private key." }
         val certificate = keyStore.getCertificate(uploadAlias)
             ?: error("No certificate exists for the configured upload alias.")
         val actual = MessageDigest.getInstance("SHA-1").digest(certificate.encoded)
@@ -153,4 +165,9 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
             "Upload signing certificate does not match the explicitly supplied Play Console fingerprint. Stop and verify the original key."
         }
     }
+}
+
+// Preserve fail-closed signing verification for every release build.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyReleaseInputs)
 }
