@@ -227,10 +227,82 @@ class AndroidSocialGateway(
                     val p = pair.data
                     if (pair.error != null) flowOf(Remote<PartnerState>(error = pair.error))
                     else if (p == null || !idOk(p.first)) flowOf(Remote(data = PartnerState(), cached = pair.cached))
-                    else watchDoc(uid, "userDirectory/${p.first}") { d -> PartnerState(true, d.str("name").ifBlank { "Your partner" }, p.second) }
+                    else watchDoc(uid, "userDirectory/${p.first}") { d -> PartnerState(true, d.str("name").ifBlank { "Your partner" }, p.second, id) }
                 }
             }
         }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun coupleEntries(uid: String, coupleId: String, feature: CoupleFeature): Flow<Remote<List<CoupleEntry>>> {
+        if (!idOk(uid) || !idOk(coupleId)) return flowOf(Remote(error = "Connect a partner first."))
+        return watchDoc(uid, "coupleMemberships/$uid") { it.str("coupleId") }.flatMapLatest { membership ->
+            if (membership.error != null || membership.data != coupleId) {
+                flowOf(Remote<List<CoupleEntry>>(error = membership.error ?: "Your partner connection has changed."))
+            } else watchDoc(uid, "couples/$coupleId") {
+                it.getBoolean("active") == true && (it.str("first") == uid || it.str("second") == uid)
+            }.flatMapLatest { pair ->
+                if (pair.error != null || pair.data != true) {
+                    flowOf(Remote<List<CoupleEntry>>(error = pair.error ?: "Connect a partner first."))
+                } else watch(uid, db.collection("couples/$coupleId/${feature.collection}").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)) { docs ->
+                    docs.map { d ->
+                        val status = when (feature) {
+                            CoupleFeature.Wishlist -> if (d.getBoolean("completed") == true) "Completed" else "Open"
+                            CoupleFeature.Goals -> d.str("status")
+                            else -> ""
+                        }
+                        CoupleEntry(d.id, d.str("title"), d.str("description"), d.str("date"), status)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun validateCoupleTransaction(tx: com.google.firebase.firestore.Transaction, uid: String, coupleId: String) {
+        requireUser(uid)
+        if (!idOk(coupleId)) throw AuthFailure("Connect a partner first.")
+        val membership = tx.get(db.document("coupleMemberships/$uid"))
+        if (membership.str("coupleId") != coupleId) throw AuthFailure("Your partner connection has changed.")
+        val pair = tx.get(db.document("couples/$coupleId"))
+        if (pair.getBoolean("active") != true || (pair.str("first") != uid && pair.str("second") != uid)) {
+            throw AuthFailure("Connect a partner first.")
+        }
+    }
+
+    override suspend fun addCoupleEntry(uid: String, coupleId: String, feature: CoupleFeature, draft: CoupleDraft) {
+        checked(uid) {
+            if (!validCoupleDraft(feature, draft)) throw AuthFailure("Enter a valid title and date.")
+            if (!idOk(coupleId)) throw AuthFailure("Connect a partner first.")
+            val ref = db.collection("couples/$coupleId/${feature.collection}").document()
+            val data = mutableMapOf<String, Any>(
+                "title" to draft.title.trim(), "description" to draft.description.trim(), "author" to uid,
+                "createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp()
+            )
+            when (feature) {
+                CoupleFeature.Dates -> data.putAll(mapOf("category" to "Other", "date" to draft.date, "annual" to false, "reminder" to "None"))
+                CoupleFeature.Memories -> data.putAll(mapOf("date" to draft.date, "location" to ""))
+                CoupleFeature.Wishlist -> data.putAll(mapOf("category" to "Other", "priority" to "Normal", "price" to "", "date" to draft.date, "completed" to false, "image" to ""))
+                CoupleFeature.Goals -> data.putAll(mapOf("category" to "Other", "startDate" to "", "date" to draft.date, "progress" to 0, "status" to "Pending", "milestones" to "", "completedDate" to ""))
+                CoupleFeature.Notes -> data.putAll(mapOf("background" to "Blush", "replyTo" to ""))
+            }
+            db.runTransaction { tx -> validateCoupleTransaction(tx, uid, coupleId); tx.set(ref, data); null }.await()
+        }
+    }
+
+    override suspend fun completeCoupleEntry(uid: String, coupleId: String, feature: CoupleFeature, entryId: String) {
+        checked(uid) {
+            if (!idOk(coupleId) || !idOk(entryId) || feature !in setOf(CoupleFeature.Wishlist, CoupleFeature.Goals)) throw AuthFailure("This item cannot be completed.")
+            val ref = db.document("couples/$coupleId/${feature.collection}/$entryId")
+            db.runTransaction { tx ->
+                validateCoupleTransaction(tx, uid, coupleId)
+                if (!tx.get(ref).exists()) throw AuthFailure("This item no longer exists.")
+                val patch = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+                if (feature == CoupleFeature.Wishlist) patch["completed"] = true
+                else patch.putAll(mapOf("progress" to 100, "status" to "Completed", "completedDate" to java.time.LocalDate.now().toString()))
+                tx.update(ref, patch)
+                null
+            }.await()
+        }
+    }
 
     override suspend fun profile(uid: String): PublicProfile = checked(uid) {
         val doc = db.collection("coupleProfiles").document(uid).get(Source.SERVER).await()
