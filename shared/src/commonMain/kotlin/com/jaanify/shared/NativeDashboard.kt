@@ -173,7 +173,7 @@ internal fun NativeDashboard(
                     when (tab) {
                         HomeTab.Chats -> ChatsPage(account, partner, threads, onPartner = { tab = HomeTab.Partner }, onOpen = { selected = it }, onNew = { directory = true })
                         HomeTab.Calls -> CallsPage(account.uid, social, threads, onStartCall)
-                        HomeTab.Partner -> PartnerPage(account, partner, onHelp = { onHelp(HelpPage.Support) })
+                        HomeTab.Partner -> PartnerPage(account, social, partner, onHelp = { onHelp(HelpPage.Support) })
                         HomeTab.Profile -> ProfilePage(account, auth, social, partner, threads.data?.count { !it.protected } ?: 0, onPartner = { tab = HomeTab.Partner }, onInbox = { inboxOpen = true }, onHelp = onHelp)
                     }
                 }
@@ -537,12 +537,13 @@ private fun CallsPage(uid: String, social: SocialGateway, threads: Remote<List<D
 }
 
 @Composable
-private fun PartnerPage(account: AccountIdentity, state: Remote<PartnerState>, onHelp: () -> Unit) {
-    var selectedFeature by remember { mutableStateOf<String?>(null) }
-    selectedFeature?.let { feature ->
-        AlertDialog(onDismissRequest = { selectedFeature = null }, title = { Text(feature) },
-            text = { Text("This Couple Space feature is not yet available in the native build.") },
-            confirmButton = { TextButton(onClick = { selectedFeature = null }) { Text("Close") } })
+private fun PartnerPage(account: AccountIdentity, social: SocialGateway, state: Remote<PartnerState>, onHelp: () -> Unit) {
+    var selectedFeature by remember(account.uid, state.data?.coupleId) { mutableStateOf<CoupleFeature?>(null) }
+    val linked = state.error == null && state.data?.connected == true && !state.data?.coupleId.isNullOrBlank()
+    val feature = selectedFeature
+    if (feature != null && linked) {
+        FreeCoupleFeaturePage(account.uid, state.data!!.coupleId, social, feature) { selectedFeature = null }
+        return
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
@@ -550,9 +551,9 @@ private fun PartnerPage(account: AccountIdentity, state: Remote<PartnerState>, o
             state.data == null -> Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             state.data?.connected == true -> {
                 val partner = state.data!!
-                BrandCard(click = { selectedFeature = "Couple Space" }) {
+                BrandCard(click = { selectedFeature = CoupleFeature.Dates }) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Open Couple Space", color = ShellDeep, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("Open Important Dates", color = ShellDeep, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         BrandIcon("next", ShellDeep, Modifier.size(17.dp))
                     }
                 }
@@ -600,36 +601,112 @@ private fun PartnerPage(account: AccountIdentity, state: Remote<PartnerState>, o
         }
         Column {
             Text("Your Couple Space", fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 20.sp)
-            Text("Little things that make your bond special.", color = ShellMuted, fontSize = 12.sp)
+            Text("Complimentary launch access · No purchase required", color = ShellMuted, fontSize = 12.sp)
         }
         val features = listOf("Important Dates" to "calendar", "About Partner" to "person", "Likes & Dislikes" to "heart", "Our Memories" to "photo", "Wishlist" to "gift", "Our Goals" to "target", "Reminders" to "bell", "Love Notes" to "chat")
         features.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { (title, icon) ->
-                    BrandCard(modifier = Modifier.weight(1f), click = { selectedFeature = title }) {
+                    val available = CoupleFeature.entries.firstOrNull { it.title == title }
+                    BrandCard(modifier = Modifier.weight(1f), click = if (linked && available != null) ({ selectedFeature = available }) else null) {
                         Column(Modifier.fillMaxWidth().heightIn(min = 111.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(39.dp).background(ShellRose, RoundedCornerShape(JaanifyDesign.fieldRadius)), contentAlignment = Alignment.Center) { BrandIcon(icon, ShellPink, Modifier.size(22.dp)) }
-                                Spacer(Modifier.weight(1f)); BrandIcon("lock", ShellDeep, Modifier.size(14.dp))
+                                Spacer(Modifier.weight(1f))
+                                if (linked && available != null) BrandIcon("next", ShellDeep, Modifier.size(14.dp))
                             }
                             Text(title, color = ShellInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text("Not yet available", color = ShellDeep, fontSize = 10.sp)
+                            Text(if (available == null) "Coming soon" else if (linked) "Free access" else "Connect a partner first", color = ShellDeep, fontSize = 10.sp)
                         }
                     }
                 }
             }
         }
-        BrandCard(click = { selectedFeature = "Couple Space Premium" }) {
+        BrandCard {
             Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellDeep, ShellPink))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 BrandIcon("heart", Color.White, Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Unlock your Couple Space", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Make more memories with Jaanify Premium.", color = Color.White, fontSize = 11.sp)
+                    Text("Complimentary launch access", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Available Couple Space tools are free for now.", color = Color.White, fontSize = 11.sp)
                 }
-                BrandIcon("next", Color.White, Modifier.size(18.dp))
             }
         }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun FreeCoupleFeaturePage(uid: String, coupleId: String, social: SocialGateway, feature: CoupleFeature, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    val scope = rememberCoroutineScope()
+    val flow = remember(uid, coupleId, feature, social) { social.coupleEntries(uid, coupleId, feature) }
+    val state by flow.collectAsState(Remote())
+    var title by remember(uid, coupleId, feature) { mutableStateOf("") }
+    var description by remember(uid, coupleId, feature) { mutableStateOf("") }
+    var date by remember(uid, coupleId, feature) { mutableStateOf("") }
+    var adding by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val draft = CoupleDraft(title, description, date)
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack) { Text("‹ Partner Hub", color = ShellDeep) }
+                Spacer(Modifier.weight(1f))
+                Text("Free launch access", color = ShellDeep, fontSize = 11.sp)
+            }
+            Text(feature.title, fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 23.sp)
+            Text(if (feature == CoupleFeature.Memories) "Save written memories together. Media uploads are not available yet." else "Shared with your connected partner.", fontSize = 12.sp, color = ShellMuted)
+        }
+        if (state.error != null) item { EmptyState("Could not open this space", state.error!!) }
+        else if (state.data == null) item { Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+        else {
+            item {
+                if (state.cached) Text("Offline preview. Connect to save changes.", color = ShellMuted, fontSize = 12.sp)
+                JaanifyButton(onClick = { adding = !adding }, enabled = !busy && !state.cached, modifier = Modifier.fillMaxWidth()) { Text(if (adding) "Close form" else "Add new") }
+            }
+            if (adding) item {
+                BrandCard {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(title, { title = it.take(120) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                        OutlinedTextField(description, { description = it.take(1500) }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 5, enabled = !busy)
+                        if (feature.usesDate) OutlinedTextField(date, { date = it.take(10) }, label = { Text(if (feature == CoupleFeature.Dates) "Date (YYYY-MM-DD)" else "Date (optional, YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                        JaanifyButton(onClick = {
+                            busy = true; error = null
+                            scope.launch {
+                                try { social.addCoupleEntry(uid, coupleId, feature, draft); title = ""; description = ""; date = ""; adding = false }
+                                catch (e: CancellationException) { throw e }
+                                catch (e: Exception) { error = e.message ?: "Could not save the item." }
+                                finally { busy = false }
+                            }
+                        }, enabled = !busy && !state.cached && validCoupleDraft(feature, draft), modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Saving…" else "Save") }
+                    }
+                }
+            }
+            error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) } }
+            if (state.data.orEmpty().isEmpty()) item { EmptyState("Nothing here yet", "Add your first item when you are ready.") }
+            items(state.data.orEmpty(), key = { it.id }) { entry ->
+                BrandCard {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(entry.title, fontWeight = FontWeight.Bold, color = ShellInk, fontSize = 16.sp)
+                        if (entry.description.isNotBlank()) Text(entry.description, color = ShellMuted, fontSize = 13.sp)
+                        if (entry.date.isNotBlank()) Text(entry.date, color = ShellDeep, fontSize = 12.sp)
+                        if (entry.status.isNotBlank()) Text(entry.status, color = ShellDeep, fontSize = 12.sp)
+                        if (feature in setOf(CoupleFeature.Wishlist, CoupleFeature.Goals) && entry.status != "Completed") {
+                            TextButton(enabled = !busy && !state.cached, onClick = {
+                                busy = true; error = null
+                                scope.launch {
+                                    try { social.completeCoupleEntry(uid, coupleId, feature, entry.id) }
+                                    catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "Could not update the item." }
+                                    finally { busy = false }
+                                }
+                            }) { Text("Mark complete", color = ShellDeep) }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -714,15 +791,15 @@ private fun ProfilePage(account: AccountIdentity, auth: AuthGateway, social: Soc
                 }
                 if (!account.email.isNullOrBlank()) Text(account.email.orEmpty(), color = ShellMuted, fontSize = 13.sp)
                 if (!account.phoneNumber.isNullOrBlank()) Text(account.phoneNumber.orEmpty(), color = ShellMuted, fontSize = 13.sp)
-                Text("Identity verification and premium management are not available in this native build yet.", color = ShellMuted, fontSize = 11.sp)
+                Text("Identity verification is not available in this native build yet.", color = ShellMuted, fontSize = 11.sp)
             }
         }
         BrandCard {
             Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(ShellDeep, ShellPink))).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 BrandIcon("gift", Color.White, Modifier.size(28.dp)); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Jaanify Premium", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("Plan management coming to native app", color = Color.White, fontSize = 11.sp)
+                    Text("Jaanify · Free launch access", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("No subscription purchase required for available features.", color = Color.White, fontSize = 11.sp)
                 }
             }
         }
