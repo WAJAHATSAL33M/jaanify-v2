@@ -45,6 +45,28 @@ try {
     & .\gradlew.bat --no-daemon :shared:testDebugUnitTest :app:testDebugUnitTest :app:bundleRelease @releaseArgs
     if ($LASTEXITCODE -ne 0) { throw "Gradle tests or release build failed ($LASTEXITCODE). No upload performed." }
     $bundle = Get-Item -LiteralPath 'app\build\outputs\bundle\release\app-release.aab'
+    # Inspect the actual bundle certificate, not just the configured keystore.
+    $keytool = if ($env:JAVA_HOME -and (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin\keytool.exe'))) {
+        Join-Path $env:JAVA_HOME 'bin\keytool.exe'
+    } else {
+        (Get-Command keytool -CommandType Application -ErrorAction Stop).Source
+    }
+    $certificateOutput = & $keytool '-J-Duser.language=en' '-J-Duser.country=US' -printcert -jarfile $bundle.FullName 2>&1
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the built AAB signing certificate. Do not upload it.' }
+    $fingerprints = @([regex]::Matches(($certificateOutput -join "`n"), '(?im)^\s*SHA-?1\s*:\s*((?:[0-9a-f]{2}:){19}[0-9a-f]{2})\s*
+    Get-FileHash -LiteralPath $bundle.FullName -Algorithm SHA256 | Format-List
+    Write-Host 'Do not publish publicly until all release gates pass. No upload was performed.'
+}
+finally {
+    foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $old[$name], 'Process') }
+    Pop-Location
+}
+) | ForEach-Object { $_.Groups[1].Value.Replace(':','').ToUpperInvariant() } | Select-Object -Unique)
+    $expected = $ExpectedUploadSha1.Replace(':','').ToUpperInvariant()
+    if ($fingerprints.Count -ne 1 -or $fingerprints[0] -ne $expected) {
+        throw "Built AAB certificate does not match the expected upload key. Found: $($fingerprints -join ', '). Do not upload; clean and rebuild."
+    }
+    Write-Host "VERIFIED BUNDLE CERTIFICATE SHA-1: $ExpectedUploadSha1"
     Write-Host "SIGNED CANDIDATE: $($bundle.FullName)"
     Get-FileHash -LiteralPath $bundle.FullName -Algorithm SHA256 | Format-List
     Write-Host 'Do not publish publicly until all release gates pass. No upload was performed.'
