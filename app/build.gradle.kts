@@ -81,6 +81,8 @@ android {
     buildTypes {
         getByName("release") {
             if (hasUploadSigning) signingConfig = signingConfigs.getByName("release")
+            // Embed available native function symbols in release AABs for Play crash diagnostics.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
         getByName("debug") {
             if (debugAbi != "all") ndk { abiFilters.add(debugAbi) }
