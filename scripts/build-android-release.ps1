@@ -53,16 +53,15 @@ try {
     }
     $certificateOutput = & $keytool '-J-Duser.language=en' '-J-Duser.country=US' -printcert -jarfile $bundle.FullName 2>&1
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the built AAB signing certificate. Do not upload it.' }
-    $fingerprints = @([regex]::Matches(($certificateOutput -join "`n"), '(?im)^\s*SHA-?1\s*:\s*((?:[0-9a-f]{2}:){19}[0-9a-f]{2})\s*
-    Get-FileHash -LiteralPath $bundle.FullName -Algorithm SHA256 | Format-List
-    Write-Host 'Do not publish publicly until all release gates pass. No upload was performed.'
-}
-finally {
-    foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $old[$name], 'Process') }
-    Pop-Location
-}
-) | ForEach-Object { $_.Groups[1].Value.Replace(':','').ToUpperInvariant() } | Select-Object -Unique)
-    $expected = $ExpectedUploadSha1.Replace(':','').ToUpperInvariant()
+    $fingerprints = @(
+        foreach ($line in $certificateOutput) {
+            if ([string]$line -match '^\s*SHA-?1\s*:\s*((?:[0-9a-fA-F]{2}:){19}[0-9a-fA-F]{2})\s*$') {
+                $Matches[1].Replace(':', '').ToUpperInvariant()
+            }
+        }
+    )
+    $fingerprints = @($fingerprints | Select-Object -Unique)
+    $expected = $ExpectedUploadSha1.Replace(':', '').ToUpperInvariant()
     if ($fingerprints.Count -ne 1 -or $fingerprints[0] -ne $expected) {
         throw "Built AAB certificate does not match the expected upload key. Found: $($fingerprints -join ', '). Do not upload; clean and rebuild."
     }
